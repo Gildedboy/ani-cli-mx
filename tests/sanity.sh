@@ -877,8 +877,8 @@ run_main_menu_smoke() {
         printf '%s\n' "$menu_entries" | awk -F '\t' '$1 == 1 && $2 == "search" && $3 == "Buscar" { found=1 } END { exit !found }'
         media_type_entries="$(media_type_menu_options)"
         printf '%s\n' "$media_type_entries" | awk -F '\t' '$2 == "anime" && $3 == "Anime" { found=1 } END { exit !found }'
-        printf '%s\n' "$media_type_entries" | awk -F '\t' '$2 == "movie" && $3 == "Películas" { found=1 } END { exit !found }'
-        printf '%s\n' "$media_type_entries" | awk -F '\t' '$2 == "series" && $3 == "Series" { found=1 } END { exit !found }'
+        printf '%s\n' "$media_type_entries" | awk -F '\t' '$2 == "movie" && $3 == "Películas [reproducción no disponible]" { found=1 } END { exit !found }'
+        printf '%s\n' "$media_type_entries" | awk -F '\t' '$2 == "series" && $3 == "Series [reproducción no disponible]" { found=1 } END { exit !found }'
         printf '%s\n' "$media_type_entries" | awk -F '\t' '$2 == "dorama" && $3 == "Doramas" { found=1 } END { exit !found }'
         printf '%s\n' "$menu_entries" | awk -F '\t' '$1 == 2 && $2 == "history" && $3 == "Continuar viendo" { found=1 } END { exit !found }'
         fzf() {
@@ -1040,7 +1040,7 @@ run_windows_compat_smoke() {
         ANI_CLI_STATE_NAME=ani-cli-mx LOCALAPPDATA="$local_app_data_env" \
         ANI_CLI_PLAYER=debug ./ani-cli-mx-core -V)"
 
-    [ "$version_output" = "3.0.10" ]
+    [ "$version_output" = "3.0.12" ]
     [ -f "$local_app_data/ani-cli-mx/ani-hsts" ]
     grep -q 'GIT_INSTALL_ROOT' ani-cli-mx.cmd
     grep -q 'ANI_CLI_PACKAGE_MANAGER=scoop' ani-cli-mx.cmd
@@ -1398,7 +1398,7 @@ run_pelisplus_provider_smoke() {
         [ "$(normalize_media_kind serie)" = series ]
         [ "$(media_kind_from_id pelisplus:dorama:belleza-verdadera)" = dorama ]
         [ "$(pelisplus_episode_page_url pelisplus:movie:interstellar movie)" = 'https://pelisplushd.test/pelicula/interstellar' ]
-        [ "$(pelisplus_episode_page_url pelisplus:series:mythic-quest s4e2)" = 'https://pelisplushd.test/serie/mythic-quest/temporada/4/capitulo/2' ]
+        [ "$(pelisplus_episode_page_url pelisplus:series:mythic-quest s4e2)" = 'https://pelisplushd.test/serie/mythic-quest/episodio/4/2' ]
         [ "$(episode_display_label s3e10)" = 'Temporada 3 · Episodio 10' ]
 
         pelisplus_search_request() {
@@ -1525,6 +1525,7 @@ case "${1:-}" in
     --network)
         run_syntax_checks
         sh tests/random-quality.sh
+        sh tests/random-continuous.sh
         run_jkanime_backoff_smoke
         run_jkanime_pagination_smoke
         run_continuous_toggle_smoke
@@ -1547,6 +1548,8 @@ case "${1:-}" in
         run_anidb_provider_smoke
         run_fast_link_selection_smoke
         run_animeav1_mp4upload_smoke
+        sh tests/doramasia.sh
+        sh tests/pelisplus-current.sh
         run_pelisplus_provider_smoke
         run_pelisplus_timeout_smoke
         run_debug_smoke
@@ -1554,6 +1557,7 @@ case "${1:-}" in
     "" | --syntax)
         run_syntax_checks
         sh tests/random-quality.sh
+        sh tests/random-continuous.sh
         run_jkanime_backoff_smoke
         run_jkanime_pagination_smoke
         run_continuous_toggle_smoke
@@ -1576,6 +1580,8 @@ case "${1:-}" in
         run_anidb_provider_smoke
         run_fast_link_selection_smoke
         run_animeav1_mp4upload_smoke
+        sh tests/doramasia.sh
+        sh tests/pelisplus-current.sh
         run_pelisplus_provider_smoke
         run_pelisplus_timeout_smoke
         ;;

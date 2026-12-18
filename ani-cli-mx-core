@@ -1,6 +1,6 @@
 #!/bin/sh
 
-version_number="3.0.10"
+version_number="3.0.12"
 app_name="${ANI_CLI_NAME:-${0##*/}}"
 log_tag="${ANI_CLI_LOG_TAG:-$app_name}"
 hist_state_name="${ANI_CLI_STATE_NAME:-$app_name}"
@@ -31,8 +31,10 @@ playback_launcher() {
         while kill -0 "$playback_picker_pid" 2>/dev/null; do
             sleep 0.2
             playback_picker_current="$(current_episode_number)"
+            playback_picker_current_header="$(playback_menu_prompt)"
             if [ -n "$playback_picker_current" ] && \
-                [ "$playback_picker_current" != "$playback_picker_episode" ]; then
+                { [ "$playback_picker_current" != "$playback_picker_episode" ] || \
+                  [ "$playback_picker_current_header" != "$playback_picker_header" ]; }; then
                 playback_picker_refresh=1
                 kill "$playback_picker_pid" 2>/dev/null || true
                 wait "$playback_picker_pid" 2>/dev/null || true
@@ -113,10 +115,16 @@ main_menu() {
 
 media_type_menu_options() {
     printf '1\tanime\tAnime\n'
-    printf '2\tmovie\tPelículas\n'
-    printf '3\tseries\tSeries\n'
+    printf '2\tmovie\tPelículas [reproducción no disponible]\n'
+    printf '3\tseries\tSeries [reproducción no disponible]\n'
     printf '4\tdorama\tDoramas\n'
     printf '5\t__nav_home\tVolver al inicio\n'
+}
+
+media_service_notice() {
+    case "$media_kind" in
+        movie | series) printf '%s\n' 'AVISO: Películas y series: la reproducción con PelisPlus no funciona actualmente. Estamos trabajando en una solución.' >&2 ;;
+    esac
 }
 
 media_type_menu() {
@@ -255,7 +263,9 @@ help_info() {
       -t, --type
         Content type for direct searches: anime, movie, series, dorama
       --source <source>
-        Anime source for search and episode info: auto, jkanime, animeav1, anidb, animex
+        Anime: auto, jkanime, animeav1, anidb, animex; dorama: auto, doramasia, pelisplus
+      --language <SUB|LAT|ESP>
+        Preferred language for doramas, series and movies; no silent dubbing fallback
       --dub
         Play dubbed version
       --rofi
@@ -774,6 +784,7 @@ cross_source_match_is_confident() {
 
 site_name_from_ref() {
     case "$1" in
+        doramasia:*) printf '%s\n' "doramasia" ;;
         pelisplus:*) printf '%s\n' "pelisplus" ;;
         hentaila:*) printf '%s\n' "hentaila" ;;
         jkanime:*) printf '%s\n' "jkanime" ;;
@@ -790,7 +801,7 @@ media_kind_from_id() {
     case "$1" in
         pelisplus:movie:*) printf '%s\n' movie ;;
         pelisplus:series:*) printf '%s\n' series ;;
-        pelisplus:dorama:*) printf '%s\n' dorama ;;
+        pelisplus:dorama:* | doramasia:dorama:*) printf '%s\n' dorama ;;
         *) printf '%s\n' anime ;;
     esac
 }
@@ -807,7 +818,7 @@ pelisplus_episode_page_url() {
             pelisplus_season="$(printf '%s' "$2" | sed -nE 's/^s([0-9]+)e([0-9]+)$/\1/p')"
             pelisplus_episode_number="$(printf '%s' "$2" | sed -nE 's/^s([0-9]+)e([0-9]+)$/\2/p')"
             [ -n "$pelisplus_season" ] && [ -n "$pelisplus_episode_number" ] || return 1
-            printf '%s/serie/%s/temporada/%s/capitulo/%s\n' \
+            printf '%s/serie/%s/episodio/%s/%s\n' \
                 "$pelisplus_refr" "$pelisplus_page_slug" "$pelisplus_season" "$pelisplus_episode_number"
             ;;
     esac
@@ -854,11 +865,12 @@ prefix_search_results() {
 
 build_media_menu() {
     menu_index=0
-    while IFS='	' read -r menu_id menu_title menu_label; do
+    while IFS="$(printf '\t')" read -r menu_id menu_title menu_label; do
         [ -n "$menu_id" ] || continue
         menu_index=$((menu_index + 1))
         [ -n "$menu_label" ] || menu_label="$menu_title"
         case "$menu_id" in
+            doramasia:*) menu_language="[SUB ESPAÑOL/LATINO]" ;;
             pelisplus:*) menu_language="[ESPAÑOL/LATINO]" ;;
             anidb:* | animex:*) menu_language="[ENGLISH]" ;;
             *) menu_language="[ESPAÑOL]" ;;
@@ -879,7 +891,7 @@ build_anime_menu() {
 
 title_for_anime_id() {
     target_anime_id="$1"
-    while IFS='	' read -r candidate_anime_id candidate_anime_title candidate_anime_label; do
+    while IFS="$(printf '\t')" read -r candidate_anime_id candidate_anime_title candidate_anime_label; do
         if [ "$candidate_anime_id" = "$target_anime_id" ]; then
             printf '%s\n' "$candidate_anime_title"
             return 0
@@ -891,6 +903,7 @@ title_for_anime_id() {
 normalize_info_source() {
     case "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" in
         "" | auto) printf '%s\n' "auto" ;;
+        doramasia | pelisplus) printf '%s\n' "$1" | tr '[:upper:]' '[:lower:]' ;;
         jkanime | jk) printf '%s\n' "jkanime" ;;
         animeav1 | av1) printf '%s\n' "animeav1" ;;
         anidb | ani-db | english) printf '%s\n' "anidb" ;;
@@ -901,6 +914,8 @@ normalize_info_source() {
 
 info_source_label() {
     case "$1" in
+        doramasia) printf '%s\n' "Doramasia" ;;
+        pelisplus) printf '%s\n' "PelisPlusHD" ;;
         hentaila) printf '%s\n' "Hentaila" ;;
         auto) printf '%s\n' "Auto" ;;
         jkanime) printf '%s\n' "JKAnime" ;;
@@ -1453,7 +1468,7 @@ search_hentaila() {
         sed 's|<article class="group/item|\
 &|g' |
         sed -nE 's|.*<h3[^>]*>([^<]+)</h3>.*href="/media/([^"/?]+)".*|\2\t\1|p' |
-        while IFS='	' read -r result_slug result_title; do
+        while IFS="$(printf '\t')" read -r result_slug result_title; do
             [ -n "$result_slug" ] && [ -n "$result_title" ] || continue
             hentaila_result_allowed "$result_slug" "$result_title" || continue
             printf '%s\t%s\n' "$result_slug" "$result_title"
@@ -2582,7 +2597,10 @@ pelisplus_encrypted_mirror_link() {
     requested_server="${2:-vidhide}"
     available_languages="$(printf '%s' "$embed_html" | grep -Eo '"video_language":"[A-Z]+"' | cut -d'"' -f4 | awk '!seen[$0]++')"
     requested_language="$(printf '%s' "${ANI_CLI_PELISPLUS_LANGUAGE:-}" | tr '[:lower:]' '[:upper:]')"
-    [ -n "$requested_language" ] && ! printf '%s\n' "$available_languages" | grep -qx "$requested_language" && requested_language=""
+    if [ -n "$requested_language" ] && ! printf '%s\n' "$available_languages" | grep -qx "$requested_language"; then
+        printf 'PelisPlusHD no ofrece %s para este episodio\n' "$requested_language" >&2
+        return 1
+    fi
     if [ -z "$requested_language" ] && [ "$(printf '%s\n' "$available_languages" | sed '/^$/d' | wc -l | tr -d ' ')" -gt 1 ] && [ -t 0 ]; then
         language_index=0
         language_options=""
@@ -2610,7 +2628,7 @@ EOF
     }
     language_block="$(printf '%s' "$embed_html" | tr -d '\n' | sed 's|{"file_id":|\
 {"file_id":|g' | grep -m1 "\"video_language\":\"$requested_language\"")"
-    if [ -z "$language_block" ]; then
+    if [ -z "$language_block" ] && [ -z "${ANI_CLI_PELISPLUS_LANGUAGE:-}" ]; then
         for fallback_language in LAT ESP SUB; do
             language_block="$(printf '%s' "$embed_html" | tr -d '\n' | sed 's|{"file_id":|\
 {"file_id":|g' | grep -m1 "\"video_language\":\"$fallback_language\"")"
@@ -2734,31 +2752,95 @@ pelisplus_packed_host_links() {
     done
 }
 
+# Direct Embed69 servers are grouped by the language selector's data-lang ID.
+pelisplus_direct_mirrors() {
+    printf '%s' "$1" | tr '\n' ' ' | sed 's|<li[[:space:]]|\
+&|g; s|</li>|</li>\
+|g' | awk '
+        function attr(record, key, value) {
+            if (!match(record, key "=\"[^\"]*\"")) return ""
+            value = substr(record, RSTART, RLENGTH)
+            sub(/^[^=]*="/, "", value); sub(/"$/, "", value)
+            return value
+        }
+        /\/static\/lang\/(LAT|ESP|SUB)\.png/ {
+            index_key = attr($0, "data-lang")
+            code=$0; sub(/^.*\/static\/lang\//, "", code); sub(/\.png.*$/, "", code)
+            languages[index_key]=code
+        }
+        /playServerVast\(/ {
+            record=$0; key=attr(record,"data-lang")
+            url=record; sub(/^.*playServerVast\(\047/, "", url); sub(/\047.*$/, "", url)
+            server=record; sub(/^.*\/static\/lockers\//, "", server); sub(/\.png.*$/, "", server)
+            if (url ~ /streamwish/) server="streamwish"
+            if (url ~ /vidhide/) server="vidhide"
+            if ((server == "streamwish" || server == "vidhide") && languages[key] != "")
+                printf "%s\t%s\t%s\n", server, languages[key], url
+        }
+    '
+}
+
+resolve_pelisplus_direct_mirrors() {
+    direct_records="$1"
+    direct_language="$(printf '%s' "${ANI_CLI_PELISPLUS_LANGUAGE:-LAT}" | tr '[:lower:]' '[:upper:]')"
+    printf '%s\n' "$direct_records" | while IFS="$(printf '\t')" read -r direct_server direct_lang direct_host; do
+        [ "$direct_lang" = "$direct_language" ] || continue
+        direct_links="$(pelisplus_packed_host_links "$direct_host" "$embed_url" "$direct_lang" "$direct_server")" || continue
+        for direct_url in $(printf '%s\n' "$direct_links" | sed -n 's/^[0-9][0-9]* >//p'); do
+            direct_referrer="$(find_link_referrer "$direct_links" "$direct_url")"
+            if probe_link_with_mpv "$direct_url" "$direct_referrer" "" "$pelisplus_probe_timeout"; then
+                printf '%s\nvalidated >%s>\n' "$direct_links" "$direct_url"
+                return 0
+            fi
+        done
+    done
+}
+
 resolve_pelisplus_media() {
     pelisplus_page_url="$(pelisplus_episode_page_url "$id" "$ep_no")" || return 1
     debug_log "PelisPlusHD: solicitando pagina $pelisplus_page_url"
     pelisplus_page="$(pelisplus_request "$pelisplus_page_url")" || return 1
     debug_log "PelisPlusHD: pagina recibida (${#pelisplus_page} bytes)"
-    embed_url="$(printf '%s' "$pelisplus_page" | sed -nE "s|.*video\[[0-9]+\][[:space:]]*=[[:space:]]*'([^']*embed69[^']*)'.*|\1|p" | head -n1)"
+    if [ "$(media_kind_from_id "$id")" != movie ]; then
+        pelisplus_page="$(printf '%s' "$pelisplus_page" | python3 -c 'import json,sys; p=json.load(sys.stdin); assert p.get("success"), "Episodio no disponible"; print(p["data"]["html"])')" || return 1
+        embed_url="$(printf '%s' "$pelisplus_page" | grep -Eo 'data-src="[^"]*embed69[^"]*"' | head -n1 | cut -d '\"' -f2)"
+    else
+        embed_url=''
+    fi
+    [ -n "$embed_url" ] || embed_url="$(printf '%s' "$pelisplus_page" | sed -nE "s|.*video\[[0-9]+\][[:space:]]*=[[:space:]]*'([^']*embed69[^']*)'.*|\1|p" | head -n1)"
     debug_log "PelisPlusHD: embed encontrado: ${embed_url:-ninguno}"
     [ -n "$embed_url" ] || return 1
     embed_html="$(curl -L --connect-timeout 10 --max-time "$resolver_timeout" -e "$pelisplus_page_url" -sS "$embed_url" -A "$agent")" || return 1
     debug_log "PelisPlusHD: embed recibido (${#embed_html} bytes)"
 
+    direct_records="$(pelisplus_direct_mirrors "$embed_html")"
+    if [ -n "$direct_records" ]; then
+        resolve_pelisplus_direct_mirrors "$direct_records"
+        return
+    fi
     vidhide_url="$(printf '%s' "$embed_html" | sed -nE "s|.*playServerVast\('(https?://[^']*vidhide[^']*)'\).*|\1|p" | head -n1)"
     if [ -z "$vidhide_url" ]; then
         pow_challenge="$(printf '%s' "$embed_html" | sed -nE "s|.*POW_CHALLENGE[[:space:]]*=[[:space:]]*'([^']+)'.*|\1|p" | head -n1)"
         pow_difficulty="$(printf '%s' "$embed_html" | sed -nE 's|.*POW_DIFFICULTY[[:space:]]*=[[:space:]]*([0-9]+).*|\1|p' | head -n1)"
         pow_salt="$(printf '%s' "$embed_html" | sed -nE "s|.*POW_SALT[[:space:]]*=[[:space:]]*'([^']+)'.*|\1|p" | head -n1)"
+        if [ -z "$pow_challenge" ]; then
+            pow_challenge="$(printf '%s' "$embed_html" | sed -nE "s|.*LINK_CHALLENGE[[:space:]]*=[[:space:]]*'([^']+)'.*|\1|p" | head -n1)"
+            pow_salt="$(printf '%s' "$embed_html" | sed -nE "s|.*LINK_SALT[[:space:]]*=[[:space:]]*'([^']+)'.*|\1|p" | head -n1)"
+            pow_difficulty=0
+        fi
         [ -n "$pow_challenge" ] && [ -n "$pow_difficulty" ] && [ -n "$pow_salt" ] || return 1
         debug_log "PelisPlusHD: usando descifrado POW/AES (dificultad $pow_difficulty)"
-        pow_nonce="$(pelisplus_pow_nonce "$pow_challenge" "$pow_difficulty")" || return 1
+        if [ "$pow_difficulty" = 0 ]; then
+            pow_nonce=''
+        else
+            pow_nonce="$(pelisplus_pow_nonce "$pow_challenge" "$pow_difficulty")" || return 1
+        fi
         debug_log "PelisPlusHD: POW resuelto"
         requested_language="$(printf '%s' "${ANI_CLI_PELISPLUS_LANGUAGE:-LAT}" | tr '[:lower:]' '[:upper:]')"
-        [ "$requested_language" = SUB ] && mirror_order='streamwish vidhide' || mirror_order='vidhide streamwish'
+        [ "$requested_language" = SUB ] && mirror_order='streamwish vidhide voe' || mirror_order='vidhide streamwish voe'
         for mirror_name in $mirror_order; do
             debug_log "PelisPlusHD: probando espejo $mirror_name"
-            encrypted_record="$(pelisplus_encrypted_mirror_link "$embed_html" "$mirror_name")"
+            encrypted_record="$(pelisplus_encrypted_mirror_link "$embed_html" "$mirror_name")" || continue
             pelisplus_language="$(printf '%s' "$encrypted_record" | cut -f1)"
             encrypted_link="$(printf '%s' "$encrypted_record" | cut -f2)"
             [ -n "$encrypted_link" ] || continue
@@ -2768,6 +2850,16 @@ resolve_pelisplus_media() {
                 streamwish) mirror_label=Streamwish ;;
                 *) mirror_label=Vidhide ;;
             esac
+            if [ "$mirror_name" = voe ]; then
+                voe_result="$(extract_animeav1_voe_link "$packed_host_url")" || continue
+                voe_url="$(printf '%s\n' "$voe_result" | sed -n '1p')"
+                voe_referrer="$(printf '%s\n' "$voe_result" | sed -n '2p')"
+                if probe_link_with_mpv "$voe_url" "$voe_referrer" "" "$pelisplus_probe_timeout"; then
+                    printf '720 >%s\nreferrer >%s>%s\nsource >%s>Voe\nsite >%s>PelisPlusHD\nlanguage >%s>%s\nvalidated >%s>\n' "$voe_url" "$voe_url" "$voe_referrer" "$voe_url" "$voe_url" "$voe_url" "$pelisplus_language" "$voe_url"
+                    return 0
+                fi
+                continue
+            fi
             candidate_links="$(pelisplus_packed_host_links "$packed_host_url" "$embed_url" "$pelisplus_language" "$mirror_label")"
             debug_log "PelisPlusHD: enlaces HLS encontrados: $(printf '%s\n' "$candidate_links" | grep -cE '^[0-9]{3,4} >' || true)"
             candidate_probe_order="$(printf '%s\n' "$candidate_links" | grep -E '^[0-9]{3,4} >')"
@@ -2796,6 +2888,7 @@ resolve_pelisplus_media() {
         pelisplus_language="$(printf '%s' "${ANI_CLI_PELISPLUS_LANGUAGE:-LAT}" | tr '[:lower:]' '[:upper:]')"
     fi
     case "$vidhide_url" in https://* | http://*) : ;; *) return 1 ;; esac
+    [ -z "${ANI_CLI_PELISPLUS_LANGUAGE:-}" ] || { printf 'PelisPlusHD no confirmó el idioma del enlace directo\n' >&2; return 1; }
     pelisplus_packed_host_links "$vidhide_url" "$embed_url" "$pelisplus_language" Vidhide
 }
 
@@ -2847,10 +2940,14 @@ get_episode_url() {
     animex_tried=0
     unset selected_spanish_site selected_site selected_source selected_origin
     authoritative_site="$(site_name_from_ref "$id" 2>/dev/null || true)"
-    if [ "$authoritative_site" = "pelisplus" ]; then
+    if [ "$authoritative_site" = "pelisplus" ] || [ "$authoritative_site" = "doramasia" ]; then
         dep_ch "openssl" "awk" "od" "dd"
-        links="$(resolve_pelisplus_media | sort -g -r -s)"
-        [ -n "$links" ] || die "PelisPlusHD no produjo un enlace reproducible"
+        if [ "$authoritative_site" = doramasia ]; then
+            links="$(resolve_doramasia_media | sort -g -r -s)"
+        else
+            links="$(resolve_pelisplus_media | sort -g -r -s)"
+        fi
+        [ -n "$links" ] || die "${authoritative_site} no produjo un enlace reproducible en el idioma solicitado"
         pelisplus_validated_url="$(printf '%s\n' "$links" | awk -F'>' '$1 == "validated " { print $2; exit }')"
         select_quality "$quality"
         [ -n "$episode" ] || die "PelisPlusHD no ofrece la calidad solicitada"
@@ -3027,11 +3124,119 @@ search_anime() {
     printf '%s' "$search_results" | sed '/^$/d'
 }
 
+# Public SeriesAPI catalogue used by Doramasia. Emit only complete catalogues.
+doramasia_catalog() {
+    dep_ch python3
+    python3 - "$@" <<'PY'
+import base64, concurrent.futures, json, re, subprocess, sys
+
+def query(q):
+    p = subprocess.run(["curl", "-fLsS", "--connect-timeout", "10", "--max-time", "45",
+        "https://user-api.seriesapi.co/graphql", "-H", "Content-Type: application/json",
+        "-H", "x-brand-host: doramasia.com", "--data-binary", json.dumps({"query":q})],
+        capture_output=True, text=True, check=True)
+    d = json.loads(p.stdout)
+    if d.get("errors") or not d.get("data"):
+        raise ValueError("Doramasia rechazó la consulta")
+    return d["data"]
+def quote(v): return json.dumps(v)
+def pages(make_query, key):
+    first = query(make_query(1))[key]
+    count = first["pageInfo"]["pageCount"]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        others = list(pool.map(lambda n: query(make_query(n))[key], range(2, count+1)))
+    return first["items"] + [x for p in others for x in p["items"]]
+try:
+    action, value = sys.argv[1:3]
+    if action == "search":
+        rows = pages(lambda p: 'query { searchFullDoramas(input:%s,page:%d,perPage:24) { items {slug name name_es} pageInfo {pageCount} } }' % (quote(value.replace("+", " ")),p), "searchFullDoramas")
+        for row in rows:
+            title = re.sub(r"[\t\r\n]", " ", row.get("name_es") or row["name"])
+            print("doramasia:dorama:%s\t%s\t%s [Doramasia · Dorama]" % (row["slug"],title,title))
+    elif action == "episodes":
+        slug = value.split(":",2)[-1]
+        detail = query('query { detailDorama(filter:{slug:%s}) {_id seasons {season_number}} }' % quote(slug))["detailDorama"]
+        rows = []
+        for season in detail["seasons"]:
+            rows += pages(lambda p: 'query { paginationEpisode(page:%d,limit:100,filter:{serie_id:%s,season_number:%d}) { items {season_number episode_number count_links} pageInfo {pageCount} } }' % (p,quote(detail["_id"]),season["season_number"]), "paginationEpisode")
+        for row in sorted(rows,key=lambda r:(r["season_number"],r["episode_number"])):
+            if row["count_links"]:
+                print("s%se%s" % (row["season_number"],row["episode_number"]))
+    elif action == "mirrors":
+        token = re.fullmatch(r"s(\d+)e(\d+)",sys.argv[3])
+        if not token: raise ValueError("Episodio inválido")
+        slug = value.split(":",2)[-1]+"-"+token[1]+"x"+token[2]
+        detail = query('query { detailEpisode(filter:{slug:%s}) {_id} }' % quote(slug))["detailEpisode"]
+        rows = query('query { getEpisodeLinks(id:%s,app:"com.asiapp.doramasgo") { links_online {server lang link subtitles {language_code type}} } }' % quote(detail["_id"]))["getEpisodeLinks"]["links_online"]
+        lang = sys.argv[4]
+        for row in rows:
+            is_sub = row["lang"] not in ("38","37") and any(s["language_code"] == "es" and s["type"] == "HARDSUB" for s in row.get("subtitles") or [])
+            if not (is_sub if lang == "SUB" else row["lang"] == {"LAT":"38","ESP":"37"}.get(lang)): continue
+            # The public wrapper stores the host URL as base64 in its payload.
+            link = row["link"]
+            if link.startswith("https://embedshortener.co/e/"):
+                payload = link.rsplit("/",1)[1].split(".")[1]
+                link = base64.b64decode(json.loads(base64.urlsafe_b64decode(payload+"="*(-len(payload)%4)))["link"]).decode()
+            if link.startswith("https://") and not re.search(r"[\s<>]",link):
+                print("%s\t%s\t%s" % (row["server"],lang,link))
+except Exception as e:
+    print("Doramasia: "+str(e),file=sys.stderr)
+    sys.exit(1)
+PY
+}
+
+resolve_doramasia_media() {
+    doramasia_language="${ANI_CLI_DORAMA_LANGUAGE:-${ANI_CLI_PELISPLUS_LANGUAGE:-SUB}}"
+    doramasia_language="$(printf '%s' "$doramasia_language" | tr '[:lower:]' '[:upper:]')"
+    case "$doramasia_language" in SUB | LAT | ESP) : ;; *) printf 'Idioma inválido: %s\n' "$doramasia_language" >&2; return 1 ;; esac
+    doramasia_mirrors="$(doramasia_catalog mirrors "$id" "$ep_no" "$doramasia_language")" || return 1
+    # Try every compatible mirror before declaring the chosen language unavailable.
+    printf '%s\n' "$doramasia_mirrors" | sort -t "$(printf '\t')" -k1,1n | while IFS="$(printf '\t')" read -r doramasia_server doramasia_lang doramasia_embed; do
+        [ -n "$doramasia_embed" ] || continue
+        case "$doramasia_server" in
+            1230)
+                doramasia_result="$(extract_animeav1_voe_link "$doramasia_embed")" || continue
+                doramasia_url="$(printf '%s\n' "$doramasia_result" | sed -n '1p')"
+                doramasia_referrer="$(printf '%s\n' "$doramasia_result" | sed -n '2p')"
+                probe_link_with_mpv "$doramasia_url" "$doramasia_referrer" "" "$pelisplus_probe_timeout" || continue
+                doramasia_master="$(pelisplus_media_request "$doramasia_url" "$doramasia_referrer")"
+                doramasia_height="$(printf '%s\n' "$doramasia_master" | sed -nE 's/.*RESOLUTION=[0-9]+x([0-9]+).*/\1/p' | sort -nr | head -n1)"
+                [ -n "$doramasia_height" ] || doramasia_height=720
+                printf '%s >%s\nquality >%s>%s\nreferrer >%s>%s\nsource >%s>VOE\nsite >%s>Doramasia\nlanguage >%s>%s\nvalidated >%s>\n' \
+                    "$doramasia_height" "$doramasia_url" "$doramasia_url" "$doramasia_height" "$doramasia_url" "$doramasia_referrer" "$doramasia_url" "$doramasia_url" "$doramasia_url" "$doramasia_lang" "$doramasia_url"
+                return 0
+                ;;
+            38585 | 576857)
+                doramasia_links="$(pelisplus_packed_host_links "$doramasia_embed" "$doramasia_refr/" "$doramasia_lang" Streamwish)" || continue
+                doramasia_links="$(printf '%s\n' "$doramasia_links" | sed 's/>PelisPlusHD$/>Doramasia/')"
+                for doramasia_url in $(printf '%s\n' "$doramasia_links" | sed -n 's/^[0-9][0-9]* >//p'); do
+                    doramasia_referrer="$(find_link_referrer "$doramasia_links" "$doramasia_url")"
+                    if probe_link_with_mpv "$doramasia_url" "$doramasia_referrer" "" "$pelisplus_probe_timeout"; then
+                        printf '%s\nvalidated >%s>\n' "$doramasia_links" "$doramasia_url"
+                        return 0
+                    fi
+                done
+                ;;
+        esac
+    done
+}
+
+search_doramas() {
+    case "$preferred_info_source" in
+        doramasia) doramasia_catalog search "$1" ;;
+        pelisplus) search_pelisplus "$1" dorama ;;
+        *)
+            doramasia_catalog search "$1"
+            search_pelisplus "$1" dorama
+            ;;
+    esac
+}
+
 pelisplus_detail_is_dorama() {
     detail_attempt=1
     while [ "$detail_attempt" -le 3 ]; do
         detail_response="$(pelisplus_request "$1" 2>/dev/null || true)"
-        if printf '%s' "$detail_response" | grep -qi 'title="Películas del Genero: Dorama"'; then
+        if printf '%s' "$detail_response" | grep -Eqi 'title="(Películas del Genero: Dorama|Títulos del género Dorama)"'; then
             return 0
         fi
         printf '%s' "$detail_response" | grep -q '<title>' && return 1
@@ -3397,8 +3602,8 @@ episodes_list_pelisplus() {
             pelisplus_series_slug="$(pelisplus_ref_slug "$1")"
             pelisplus_request "$pelisplus_refr/serie/$pelisplus_series_slug" |
                 tr '\n' ' ' |
-                grep -Eo "/serie/$pelisplus_series_slug/temporada/[0-9]+/capitulo/[0-9]+" |
-                sed -nE 's|.*/temporada/([0-9]+)/capitulo/([0-9]+)|\1 \2|p' |
+                grep -Eo "/serie/$pelisplus_series_slug/temporada/[0-9]+/capitulo/[0-9]+|#s[0-9]+-e[0-9]+" |
+                sed -nE 's|.*/temporada/([0-9]+)/capitulo/([0-9]+)|\1 \2|p; s|#s([0-9]+)-e([0-9]+)|\1 \2|p' |
                 sort -n -u -k1,1 -k2,2 |
                 awk '{ printf "s%se%s\n", $1, $2 }'
             ;;
@@ -3407,6 +3612,7 @@ episodes_list_pelisplus() {
 
 episodes_list() {
     case "$1" in
+        doramasia:*) doramasia_catalog episodes "$1"; return ;;
         pelisplus:*) episodes_list_pelisplus "$1"; return ;;
     esac
     if [ "${hentaila_mode:-0}" = "1" ]; then
@@ -3439,7 +3645,7 @@ process_hist_entry() {
 
 history_entries() {
     seen_history_ids=" "
-    while IFS='	' read -r history_ep history_id history_title; do
+    while IFS="$(printf '\t')" read -r history_ep history_id history_title; do
         [ -n "$history_id" ] || continue
         case "$seen_history_ids" in
             *" $history_id "*) continue ;;
@@ -3451,6 +3657,7 @@ history_entries() {
 
 history_provider_label() {
     case "$1" in
+        doramasia:dorama:*) printf '%s\n' "Doramasia · Dorama" ;;
         pelisplus:movie:*) printf '%s\n' "PelisPlusHD · Película" ;;
         pelisplus:series:*) printf '%s\n' "PelisPlusHD · Serie" ;;
         pelisplus:dorama:*) printf '%s\n' "PelisPlusHD · Dorama" ;;
@@ -3469,7 +3676,7 @@ clean_history_title() {
 
 build_history_menu() {
     history_menu_index=0
-    while IFS='	' read -r history_id history_title history_watched; do
+    while IFS="$(printf '\t')" read -r history_id history_title history_watched; do
         [ -n "$history_id" ] || continue
         history_menu_index=$((history_menu_index + 1))
         history_label="$(clean_history_title "$history_title") [$(history_provider_label "$history_id")]"
@@ -3561,7 +3768,7 @@ ${episode_menu_index}	__nav_home	Volver al inicio"
     episode_menu_index=$((episode_menu_index + 1))
     if [ "${media_kind:-anime}" != movie ]; then
         episode_menu="${episode_menu}
-${episode_menu_index}	__random_episode	Episodio aleatorio"
+${episode_menu_index}	__random_episode	Elegir un capítulo aleatorio"
         episode_menu_index=$((episode_menu_index + 1))
     fi
     episode_menu="${episode_menu}
@@ -4213,7 +4420,7 @@ next_episode_number() {
 }
 
 play_continuous() {
-    while next_ep="$(next_episode_number "$(current_episode_number)")" && [ -n "$next_ep" ]; do
+    while next_ep="$(automatic_episode_number "$(current_episode_number)")" && [ -n "$next_ep" ]; do
         ep_no="$next_ep"
         set_current_episode "$ep_no"
         printf "\33[2K\r\033[1;34mReproduciendo episodio %s...\033[0m\n" "$ep_no"
@@ -4230,7 +4437,29 @@ player_supports_continuous() {
 }
 
 continuous_enabled() {
-    [ -f "$continuous_state_file" ] && grep -qx "1" "$continuous_state_file"
+    [ -f "$continuous_state_file" ] && grep -qx '[12]' "$continuous_state_file"
+}
+
+random_mode_enabled() {
+    [ -f "$continuous_state_file" ] && grep -qx '2' "$continuous_state_file"
+}
+
+automatic_episode_number() {
+    if random_mode_enabled; then
+        automatic_random_ep="$(random_episode_number "$ep_list" "$1")" || return 1
+        [ "$automatic_random_ep" != "$1" ] || return 1
+        printf '%s\n' "$automatic_random_ep"
+    else
+        next_episode_number "$1"
+    fi
+}
+
+automatic_end_message() {
+    if random_mode_enabled; then
+        printf 'No se pudo elegir otro capítulo del catálogo.\n'
+    else
+        printf 'No hay mas episodios disponibles.\n'
+    fi
 }
 
 set_continuous_mode() {
@@ -4315,10 +4544,10 @@ continuous_worker_loop() {
 
     wait_for_pid_to_exit "$watched_pid"
     while continuous_enabled; do
-        next_ep="$(next_episode_number "$(current_episode_number)")"
+        next_ep="$(automatic_episode_number "$(current_episode_number)")" || next_ep=''
         if [ -z "$next_ep" ]; then
+            automatic_end_message >&2
             set_continuous_mode 0
-            printf "No hay mas episodios disponibles.\n" 1>&2
             return 0
         fi
 
@@ -4367,7 +4596,7 @@ persistent_playback_worker_loop() {
                     load_worker_episode "$current_ep" || true
                     ;;
                 toggle-continuous)
-                    if continuous_enabled; then
+                    if continuous_enabled && ! random_mode_enabled; then
                         set_continuous_mode 0
                         queue_persistent_mpv_message "Modo continuo desactivado." || true
                     else
@@ -4382,12 +4611,13 @@ persistent_playback_worker_loop() {
             ended_ep="$(sed -n '1p' "$mpv_session_event_file")"
             rm -f "$mpv_session_event_file"
             if [ "$ended_ep" = "$(current_episode_number)" ] && continuous_enabled; then
-                next_ep="$(next_episode_number "$ended_ep")"
+                next_ep="$(automatic_episode_number "$ended_ep")" || next_ep=''
                 if [ -n "$next_ep" ]; then
                     load_worker_episode "$next_ep"
                 else
+                    automatic_message="$(automatic_end_message)"
                     set_continuous_mode 0
-                    queue_persistent_mpv_message "No hay mas episodios disponibles." || true
+                    queue_persistent_mpv_message "$automatic_message" || true
                 fi
             fi
         fi
@@ -4396,7 +4626,7 @@ persistent_playback_worker_loop() {
 }
 
 toggle_continuous_mode_from_menu() {
-    if continuous_enabled; then
+    if continuous_enabled && ! random_mode_enabled; then
         disable_continuous_mode
         printf "Modo continuo desactivado.\n" 1>&2
         return 0
@@ -4413,6 +4643,21 @@ toggle_continuous_mode_from_menu() {
     else
         printf "Modo continuo activado. El proximo capitulo que reproduzcas avanzara automaticamente al terminar o cerrar el reproductor.\n" 1>&2
     fi
+}
+
+toggle_random_mode_from_menu() {
+    if random_mode_enabled; then
+        set_continuous_mode 0
+        printf 'Modo aleatorio desactivado.\n' >&2
+        return 0
+    fi
+    if ! player_supports_continuous; then
+        printf 'Modo aleatorio requiere mpv para detectar cuando termina el episodio.\n' >&2
+        return 1
+    fi
+    set_continuous_mode 2
+    start_continuous_worker_for_current_player || true
+    printf 'Modo aleatorio activado. Al terminar se elegirá otro capítulo al azar.\n' >&2
 }
 
 toggle_close_previous_from_menu() {
@@ -4444,8 +4689,6 @@ playback_menu_options() {
         printf '%s\t%s\t%s\n' "$playback_option_index" repetir_episodio_actual 'Repetir episodio actual'
         playback_option_index=$((playback_option_index + 1))
         printf '%s\t%s\t%s\n' "$playback_option_index" elegir_episodio 'Elegir otro capítulo'
-        playback_option_index=$((playback_option_index + 1))
-        printf '%s\t%s\t%s\n' "$playback_option_index" aleatorio 'Episodio aleatorio'
     fi
     playback_option_index=$((playback_option_index + 1))
     if quality_menu_available; then
@@ -4457,10 +4700,16 @@ playback_menu_options() {
         playback_option_index=$((playback_option_index + 1))
     fi
     if [ "${media_kind:-anime}" != movie ]; then
-        if continuous_enabled; then
+        if continuous_enabled && ! random_mode_enabled; then
             printf '%s\t%s\t%s\n' "$playback_option_index" desactivar_modo_continuo 'Desactivar modo continuo'
         else
             printf '%s\t%s\t%s\n' "$playback_option_index" activar_modo_continuo 'Activar modo continuo'
+        fi
+        playback_option_index=$((playback_option_index + 1))
+        if random_mode_enabled; then
+            printf '%s\t%s\t%s\n' "$playback_option_index" desactivar_modo_aleatorio 'Desactivar modo aleatorio'
+        else
+            printf '%s\t%s\t%s\n' "$playback_option_index" activar_modo_aleatorio 'Activar modo aleatorio'
         fi
         playback_option_index=$((playback_option_index + 1))
     fi
@@ -4491,7 +4740,10 @@ playback_menu_prompt() {
         printf "Reproduciendo %s..." "$title"
         return
     fi
-    if continuous_enabled; then
+    if random_mode_enabled; then
+        playback_mode="aleatorio"
+        playback_note="al terminar se elegira otro capitulo al azar"
+    elif continuous_enabled; then
         playback_mode="continuo"
         playback_note="el proximo capitulo reproducido avanzara automaticamente"
     else
@@ -4540,6 +4792,7 @@ animeav1_refr="https://animeav1.com"
 animeav1_slug=""
 animeav1_slug_key=""
 hentaila_refr="https://hentaila.com"
+doramasia_refr="https://doramasia.com"
 pelisplus_refr="${ANI_CLI_PELISPLUS_URL:-https://pelisplushd.bz}"
 hentaila_mode=0
 debug_mode=0
@@ -4547,6 +4800,7 @@ for hidden_arg in "$@"; do
     [ "$hidden_arg" = "-ha" ] && hentaila_mode=1
 done
 update_url="${ANI_CLI_UPDATE_URL:-}"
+ANI_CLI_PELISPLUS_LANGUAGE="${ANI_CLI_DORAMA_LANGUAGE:-${ANI_CLI_PELISPLUS_LANGUAGE:-}}"
 mode="${ANI_CLI_MODE:-sub}"
 download_dir="${ANI_CLI_DOWNLOAD_DIR:-$(default_download_dir)}"
 log_episode="${ANI_CLI_LOG:-1}"
@@ -4555,7 +4809,7 @@ resolver_timeout="${ANI_CLI_RESOLVER_TIMEOUT:-15}"
 probe_timeout="${ANI_CLI_PROBE_TIMEOUT:-20}"
 pelisplus_resolver_timeout="${ANI_CLI_PELISPLUS_RESOLVER_TIMEOUT:-${ANI_CLI_RESOLVER_TIMEOUT:-45}}"
 pelisplus_probe_timeout="${ANI_CLI_PELISPLUS_PROBE_TIMEOUT:-${ANI_CLI_PROBE_TIMEOUT:-45}}"
-preferred_info_source="$(normalize_info_source "${ANI_CLI_INFO_SOURCE:-auto}")" || die "ANI_CLI_INFO_SOURCE invalido. Usa: auto, jkanime, animeav1, anidb o animex"
+preferred_info_source="$(normalize_info_source "${ANI_CLI_INFO_SOURCE:-auto}")" || die "ANI_CLI_INFO_SOURCE invalido. Usa: auto, jkanime, animeav1, anidb, animex, doramasia o pelisplus"
 case "$(uname -a | cut -d " " -f 1,3-)" in
     *Darwin*) player_function="${ANI_CLI_PLAYER:-$(where_iina)}" ;;   # mac OS
     *ndroid*) player_function="${ANI_CLI_PLAYER:-android_mpv}" ;;     # Android OS (termux)
@@ -4692,8 +4946,15 @@ while [ $# -gt 0 ]; do
         --source | --info-source)
             [ $# -lt 2 ] && die "falta un argumento"
             preferred_info_source="$(normalize_info_source "$2")" ||
-                die "Fuente invalida: $2. Usa: auto, jkanime, animeav1, anidb o animex"
+                die "Fuente invalida: $2. Usa: auto, jkanime, animeav1, anidb, animex, doramasia o pelisplus"
             source_option_set=1
+            shift
+            ;;
+        --language)
+            [ $# -lt 2 ] && die "falta un argumento"
+            ANI_CLI_DORAMA_LANGUAGE="$(printf '%s' "$2" | tr '[:lower:]' '[:upper:]')"
+            case "$ANI_CLI_DORAMA_LANGUAGE" in SUB | LAT | ESP) : ;; *) die "Idioma inválido. Usa: SUB, LAT o ESP" ;; esac
+            ANI_CLI_PELISPLUS_LANGUAGE="$ANI_CLI_DORAMA_LANGUAGE"
             shift
             ;;
         --dub) mode="dub" ;;
@@ -4717,8 +4978,12 @@ done
 [ "$search" = "nextep" ] && media_kind=anime
 [ -n "${query:-}" ] && [ -z "$media_kind" ] &&
     die "La búsqueda directa requiere -t/--type: anime, movie, series o dorama"
-[ -n "$media_kind" ] && [ "$media_kind" != "anime" ] && [ "$source_option_set" = "1" ] &&
-    die "--source solo se puede usar con contenido de tipo anime"
+if [ "$source_option_set" = "1" ]; then
+    case "$media_kind:$preferred_info_source" in
+        anime:auto | anime:jkanime | anime:animeav1 | anime:anidb | anime:animex | dorama:auto | dorama:doramasia | dorama:pelisplus) : ;;
+        *) die "--source solo se puede usar con contenido de tipo anime o dorama y una fuente compatible" ;;
+    esac
+fi
 [ -n "$media_kind" ] && [ "$media_kind" != "anime" ] && [ "$skip_intro" = "1" ] &&
     die "--skip solo se puede usar con contenido de tipo anime"
 [ "$media_kind" = movie ] && [ "$continuous_mode" = "1" ] &&
@@ -4806,6 +5071,7 @@ while :; do
             app_state="search_query"
             ;;
         search_query)
+            media_service_notice
             query="$(search_query_menu)"
             menu_status=$?
             [ "$menu_status" -eq 130 ] && exit 130
@@ -4817,6 +5083,7 @@ while :; do
             app_state="search_results"
             ;;
         search_results)
+            media_service_notice
             [ -n "$query" ] || { app_state="search_query"; continue; }
             [ "$search" = "nextep" ] && time_until_next_ep "$query"
             printf '\33[2K\r\033[1;34mBuscando %s...\033[0m\n' "$(media_kind_plural_label "$media_kind")" 1>&2
@@ -4824,6 +5091,9 @@ while :; do
             if [ "$media_kind" = "anime" ]; then
                 anime_list="$(search_anime "$encoded_query")"
                 [ -z "$anime_list" ] && diagnose_empty_search "$encoded_query"
+            elif [ "$media_kind" = dorama ]; then
+                anime_list="$(search_doramas "$query")"
+                [ -n "$anime_list" ] || die "No se encontraron doramas en las fuentes seleccionadas"
             else
                 anime_list="$(search_pelisplus "$query" "$media_kind")"
                 [ -n "$anime_list" ] || die "No se encontraron $(media_kind_plural_label "$media_kind") en PelisPlusHD"
@@ -4933,6 +5203,7 @@ while :; do
             app_state="playback_start"
             ;;
         playback_start)
+            [ "$media_kind" != movie ] || set_continuous_mode 0
             [ "$media_kind" = anime ] && [ "$skip_intro" = 1 ] && mal_id="$(ani-skip -q "${skip_title:-${title}}")"
             tput cuu1 && tput el
             tput sc
@@ -4954,15 +5225,6 @@ while :; do
             fi
             sync_current_episode
             case "$cmd" in
-                aleatorio)
-                    random_choice="$(random_episode_number "$ep_list" "$ep_no")" || {
-                        printf 'No se pudo elegir un episodio del catálogo; se mantiene el actual.\n' >&2
-                        continue
-                    }
-                    prepare_for_menu_playback
-                    ep_no="$random_choice"
-                    unset episode
-                    ;;
                 elegir_calidad)
                     change_quality_from_menu
                     quality_menu_status=$?
@@ -5015,6 +5277,10 @@ while :; do
                     ;;
                 modo_continuo_on | modo_continuo_off | modo_continuo_desactivado_activar | modo_continuo_activado_desactivar | activar_modo_continuo | desactivar_modo_continuo)
                     toggle_continuous_mode_from_menu
+                    continue
+                    ;;
+                activar_modo_aleatorio | desactivar_modo_aleatorio)
+                    toggle_random_mode_from_menu
                     continue
                     ;;
                 activar_cerrar_reproductor_anterior | desactivar_cerrar_reproductor_anterior)

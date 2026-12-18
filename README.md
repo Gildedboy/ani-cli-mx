@@ -1,5 +1,7 @@
 # ani-cli-mx
 
+> Aviso: Películas y series: la reproducción con PelisPlus no funciona actualmente. Estamos trabajando en una solución.
+
 `ani-cli-mx` is a Spanish-first terminal client for anime, películas, series y doramas.
 
 This is an independent community project. It is not affiliated with, maintained by, or endorsed by any other project or team.
@@ -25,8 +27,10 @@ latest episode. Pages are cached for five minutes; next/previous playback loads
 an adjacent page only when needed. Decimal episodes and catalog gaps are preserved.
 An HTTP 429 pauses further JKAnime requests for 65 seconds.
 
-Películas, series y doramas use PelisPlusHD. PelisPlusHD is deliberately not
-used for anime.
+Películas and series use PelisPlusHD. Doramas search Doramasia and PelisPlusHD
+as separate sources. PelisPlusHD is deliberately not used for anime.
+Doramasia requires Python 3 and supports original audio with embedded Spanish
+subtitles through VOE, Streamwish and Vidhide.
 
 Version 3.0 adds a single `Buscar` entry to the home menu. It opens the
 `Anime`, `Películas`, `Series`, and `Doramas` submenu, and each choice opens its
@@ -36,8 +40,14 @@ own search input. Direct searches must identify the content type:
 ani-cli-mx --type anime "blue lock"
 ani-cli-mx --type movie interstellar
 ani-cli-mx --type series -e s1e1 "mythic quest"
-ani-cli-mx --type dorama -e s1e1 "belleza verdadera"
+ani-cli-mx --type dorama --source doramasia --language SUB -e s1e1 "belleza verdadera"
 ```
+
+Use `--language SUB`, `LAT`, or `ESP` for doramas, series and movies. An explicit
+language stays selected while trying other mirrors; unavailable subtitles cause
+a visible failure instead of silently starting dubbed audio.
+`ANI_CLI_DORAMA_LANGUAGE` also sets the language for both dorama providers;
+Doramasia defaults to `SUB`. The existing `ANI_CLI_PELISPLUS_LANGUAGE` is supported.
 
 Use `--debug` to report a provider problem. It prints the resolved links,
 referrers, source, language, and selected URL without opening a player:
@@ -62,13 +72,19 @@ limits. This fixes the timeout reported for Elementary season 7, episode 2.
 override these limits; explicitly configured `ANI_CLI_RESOLVER_TIMEOUT` and
 `ANI_CLI_PROBE_TIMEOUT` remain respected.
 
-The episode picker and playback menu include `Episodio aleatorio` for anime,
+The episode picker includes `Elegir un capítulo aleatorio` for anime,
 series and doramas. It selects a real catalog entry, preserves decimal and
 season/episode tokens, and avoids immediately repeating the current episode
 when another is available. JKAnime picks a random catalog page and then an
 episode, loading at most one additional page if necessary; it does not fetch
 the complete series. Pages are selected equally, so episodes on shorter pages
 do not have exactly the same probability as episodes on longer pages.
+
+The playback menu offers `Activar modo aleatorio`: each time an episode ends,
+it chooses another random catalog episode and loads it in the same managed mpv
+window. Random autoplay and ordered continuous playback are mutually exclusive;
+activating one replaces the other. Disabling the active mode returns to manual
+playback. Next/Previous still follow catalog order. Movies omit both modes.
 
 `Elegir calidad de video` appears only in managed, persistent mpv playback
 when the active PelisPlusHD/Vidhide source exposes at least two distinct,
@@ -584,9 +600,9 @@ Detached interactive mpv playback reuses one player process and window for Next,
 
 Managed mpv playback keeps contextual controls. Episodic content offers Next Episode, Previous Episode, Repeat, episode selection, and continuous mode; movies omit episodic and continuous controls and offer Repeat Movie. Search Another Content returns to the media-type submenu. Download Current Episode appears only when the resolved playback provider is JKAnime or AnimeX, the providers verified to support the current downloader. When continuous mode loads another episode, the menu header updates without provider output being written over the selector. The redundant close-previous action is hidden while one persistent mpv window is active; fallback separate-player flows retain it. For episodic content, the mpv window also provides direct controls: `Shift+N` loads the next episode, `Shift+P` loads the previous episode, `Shift+R` replays, and `Shift+A` toggles continuous mode.
 
-Running `ani-cli-mx` without a title opens a home menu with Buscar, Continue Watching, and Exit. Buscar first asks for Anime, Películas, Series, or Doramas, then opens the matching search input. Anime results remain provider-separated; the other three types are labeled PelisPlusHD. Search results and episode menus include Search Again, Back, Main Menu, and Exit actions.
+Running `ani-cli-mx` without a title opens a home menu with Buscar, Continue Watching, and Exit. Buscar first asks for Anime, Películas, Series, or Doramas, then opens the matching search input. Anime results remain provider-separated; movies and series are labeled PelisPlusHD, while doramas identify Doramasia or PelisPlusHD. Search results and episode menus include Search Again, Back, Main Menu, and Exit actions.
 
-Continue Watching is provider-specific and ordered by most recently watched. It restores the media type from the stored provider-prefixed ID, including PelisPlusHD movies, series, and doramas. Selecting episodic content opens its episode list and marks the last watched episode with `*`; movies go directly to playback. In fzf, `Esc` returns one menu level and `Ctrl-C` exits the complete application. Direct title queries bypass the home menu only when `-t/--type` is present.
+Continue Watching is provider-specific and ordered by most recently watched. It restores the media type from the stored provider-prefixed ID, including PelisPlusHD movies, series, and doramas, plus Doramasia doramas. Selecting episodic content opens its episode list and marks the last watched episode with `*`; movies go directly to playback. In fzf, `Esc` returns one menu level and `Ctrl-C` exits the complete application. Direct title queries bypass the home menu only when `-t/--type` is present.
 
 The terminal selectors use a bordered, compact fzf layout. Set `ANI_CLI_EXTERNAL_MENU=1` or use `--rofi` to keep using rofi instead.
 

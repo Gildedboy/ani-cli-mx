@@ -52,7 +52,7 @@ s2e3' s1e1)" = s2e3 ]
     multi_selection_flag=+m
     navigation_context=search
     jkanime_current_dir() { return 1; }
-    launcher() { awk '/Episodio aleatorio/ {print; exit}'; }
+    launcher() { awk '/Elegir un capítulo aleatorio/ {print; exit}'; }
     [ "$(printf 's1e1\ns2e3\n' | choose_episode)" = s2e3 ]
 )
 
