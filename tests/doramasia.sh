@@ -25,6 +25,17 @@ else:
     d={'getEpisodeLinks':{'links_online':rows}}
 print(json.dumps({'data':d}))
 PY
+# Native Windows Python cannot launch a shebang-only fake curl through PATH.
+# Route the extracted provider's subprocess through Python on every platform.
+python3 - "$task_tmp/functions.sh" "$task_tmp/curl" <<'PYFIX'
+from pathlib import Path
+import sys
+functions = Path(sys.argv[1])
+fixture = str(Path(sys.argv[2]).resolve())
+source = functions.read_text()
+assert '["curl",' in source
+functions.write_text(source.replace('["curl",', '[sys.executable, ' + repr(fixture) + ','))
+PYFIX
 chmod +x "$task_tmp/curl"
 sed -n '/^pelisplus_direct_mirrors()/,/^resolve_pelisplus_direct_mirrors()/p' ani-cli-mx-core | sed '$d' >> "$task_tmp/functions.sh"
 PATH="$task_tmp:$PATH"
