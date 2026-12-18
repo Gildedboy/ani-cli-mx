@@ -1,6 +1,6 @@
 #!/bin/sh
 
-version_number="3.0.12"
+version_number="3.0.13"
 app_name="${ANI_CLI_NAME:-${0##*/}}"
 log_tag="${ANI_CLI_LOG_TAG:-$app_name}"
 hist_state_name="${ANI_CLI_STATE_NAME:-$app_name}"
@@ -1873,6 +1873,7 @@ extract_animeav1_pdrain_link() {
 extract_animeav1_voe_link() {
     command -v python3 >/dev/null 2>&1 || return 1
     voe_embed="$1"
+    debug_log "VOE: solicitando la página del servidor"
     voe_page="$(animeav1_request "$voe_embed")" || return 1
     voe_redirect="$(printf '%s' "$voe_page" |
         sed -nE "s|.*window.location.href = '(https://[^']+/e/[[:alnum:]]+)'.*|\1|p" | head -n 1)"
@@ -1881,6 +1882,13 @@ extract_animeav1_voe_link() {
         voe_page="$(animeav1_request "$voe_embed")" || return 1
     fi
 
+    if ! printf '%s' "$voe_page" | grep -q 'application/json'; then
+        if printf '%s' "$voe_page" | grep -qi 'altcha-widget\|confirm.*human\|just a moment'; then
+            debug_log "VOE: el servidor devolvió una comprobación del navegador"
+        else
+            debug_log "VOE: respuesta sin datos del reproductor (${#voe_page} bytes)"
+        fi
+    fi
     printf '%s' "$voe_page" | python3 -c '
 from base64 import b64decode
 import codecs
@@ -2947,7 +2955,12 @@ get_episode_url() {
         else
             links="$(resolve_pelisplus_media | sort -g -r -s)"
         fi
-        [ -n "$links" ] || die "${authoritative_site} no produjo un enlace reproducible en el idioma solicitado"
+        if [ -z "$links" ]; then
+            if [ "$authoritative_site" = doramasia ]; then
+                die "Doramasia no pudo reproducir este episodio. Revisa los errores de los servidores indicados arriba."
+            fi
+            die "${authoritative_site} no produjo un enlace reproducible en el idioma solicitado"
+        fi
         pelisplus_validated_url="$(printf '%s\n' "$links" | awk -F'>' '$1 == "validated " { print $2; exit }')"
         select_quality "$quality"
         [ -n "$episode" ] || die "PelisPlusHD no ofrece la calidad solicitada"
@@ -3185,20 +3198,94 @@ except Exception as e:
 PY
 }
 
+extract_doramasia_streamtape_link() {
+    streamtape_page="$(curl -fLsS --connect-timeout 10 --max-time "$resolver_timeout" -e "$doramasia_refr/" "$1" -A "$agent")" || return 1
+    printf '%s' "$streamtape_page" | python3 -c '
+import re, sys, html
+from urllib.parse import urlparse
+page = sys.stdin.read()
+pattern = r"document\.getElementById\([\x27\x22]botlink[\x27\x22]\)\.innerHTML\s*=\s*[\x27\x22]([^\x27\x22]*)[\x27\x22]\s*\+\s*\(\s*[\x27\x22]([^\x27\x22]*)[\x27\x22]\s*\)((?:\.substring\(\d+\))+)[\s;]"
+matches = list(re.finditer(pattern, page))
+if not matches:
+    sys.exit(1)
+prefix, suffix, operations = matches[-1].groups()
+for offset in re.findall(r"substring\((\d+)\)", operations):
+    suffix = suffix[int(offset):]
+url = html.unescape(prefix + suffix)
+if not url.startswith("//"):
+    sys.exit(1)
+url = "https:" + url
+parsed = urlparse(url)
+if parsed.hostname != "streamtape.com" or parsed.path != "/get_video" or parsed.username or parsed.password or any(c.isspace() for c in url):
+    sys.exit(1)
+print(url + "&stream=1")
+print(sys.argv[1])
+' "$1"
+}
+
 resolve_doramasia_media() {
     doramasia_language="${ANI_CLI_DORAMA_LANGUAGE:-${ANI_CLI_PELISPLUS_LANGUAGE:-SUB}}"
     doramasia_language="$(printf '%s' "$doramasia_language" | tr '[:lower:]' '[:upper:]')"
     case "$doramasia_language" in SUB | LAT | ESP) : ;; *) printf 'Idioma inválido: %s\n' "$doramasia_language" >&2; return 1 ;; esac
-    doramasia_mirrors="$(doramasia_catalog mirrors "$id" "$ep_no" "$doramasia_language")" || return 1
+    debug_log "Doramasia: contenido $id, episodio $ep_no, idioma $doramasia_language"
+    # The API rotates which hosts it publishes. Refresh once after exhausting
+    # the first response; never change the requested language or episode.
+    for doramasia_catalog_attempt in 1 2; do
+        debug_log "Doramasia: consulta de servidores $doramasia_catalog_attempt/2"
+        doramasia_mirrors="$(doramasia_catalog mirrors "$id" "$ep_no" "$doramasia_language")" || {
+            printf 'Doramasia: no se pudieron consultar los servidores del episodio.\n' >&2
+            return 1
+        }
+        if [ -z "$doramasia_mirrors" ]; then
+            printf 'Doramasia: esta respuesta no publica enlaces para %s.\n' "$doramasia_language" >&2
+            continue
+        fi
+        doramasia_resolved="$(resolve_doramasia_mirrors "$doramasia_mirrors")" || doramasia_resolved=''
+        if [ -n "$doramasia_resolved" ]; then
+            printf '%s\n' "$doramasia_resolved"
+            return 0
+        fi
+    done
+    return 1
+}
+
+resolve_doramasia_mirrors() {
+    doramasia_mirrors="$1"
+    debug_log "Doramasia: $(printf '%s\n' "$doramasia_mirrors" | wc -l | tr -d ' ') enlaces publicados; servidores $(printf '%s\n' "$doramasia_mirrors" | cut -f1 | sort -u | tr '\n' ' ')"
     # Try every compatible mirror before declaring the chosen language unavailable.
-    printf '%s\n' "$doramasia_mirrors" | sort -t "$(printf '\t')" -k1,1n | while IFS="$(printf '\t')" read -r doramasia_server doramasia_lang doramasia_embed; do
+    printf '%s\n' "$doramasia_mirrors" | awk -F '\t' '{print ($1 == "8309" ? 0 : 1) "\t" $0}' |
+        sort -t "$(printf '\t')" -k1,1n -k2,2n | cut -f2- | while IFS="$(printf '\t')" read -r doramasia_server doramasia_lang doramasia_embed; do
         [ -n "$doramasia_embed" ] || continue
         case "$doramasia_server" in
+            8309)
+                debug_log "Doramasia: resolviendo Streamtape ($doramasia_lang)"
+                streamtape_result="$(extract_doramasia_streamtape_link "$doramasia_embed")" || {
+                    printf 'Doramasia: Streamtape no entregó una fuente compatible.\n' >&2
+                    continue
+                }
+                streamtape_url="$(printf '%s\n' "$streamtape_result" | sed -n '1p')"
+                streamtape_referrer="$(printf '%s\n' "$streamtape_result" | sed -n '2p')"
+                probe_link_with_mpv "$streamtape_url" "$streamtape_referrer" "" "$pelisplus_probe_timeout" || {
+                    printf 'Doramasia: Streamtape no pudo decodificar video.\n' >&2
+                    continue
+                }
+                printf '950 >%s\nreferrer >%s>%s\nsource >%s>Streamtape\nsite >%s>Doramasia\nlanguage >%s>%s\nvalidated >%s>\n' \
+                    "$streamtape_url" "$streamtape_url" "$streamtape_referrer" "$streamtape_url" "$streamtape_url" "$streamtape_url" "$doramasia_lang" "$streamtape_url"
+                return 0
+                ;;
             1230)
-                doramasia_result="$(extract_animeav1_voe_link "$doramasia_embed")" || continue
+                debug_log "Doramasia: resolviendo VOE ($doramasia_lang)"
+                doramasia_result="$(extract_animeav1_voe_link "$doramasia_embed")" || {
+                    printf 'Doramasia: VOE no entregó un enlace HLS extraíble.\n' >&2
+                    continue
+                }
                 doramasia_url="$(printf '%s\n' "$doramasia_result" | sed -n '1p')"
                 doramasia_referrer="$(printf '%s\n' "$doramasia_result" | sed -n '2p')"
-                probe_link_with_mpv "$doramasia_url" "$doramasia_referrer" "" "$pelisplus_probe_timeout" || continue
+                debug_log "Doramasia: validando un fotograma de VOE (límite ${pelisplus_probe_timeout}s)"
+                probe_link_with_mpv "$doramasia_url" "$doramasia_referrer" "" "$pelisplus_probe_timeout" || {
+                    printf 'Doramasia: VOE entregó HLS, pero el reproductor no pudo decodificar video.\n' >&2
+                    continue
+                }
                 doramasia_master="$(pelisplus_media_request "$doramasia_url" "$doramasia_referrer")"
                 doramasia_height="$(printf '%s\n' "$doramasia_master" | sed -nE 's/.*RESOLUTION=[0-9]+x([0-9]+).*/\1/p' | sort -nr | head -n1)"
                 [ -n "$doramasia_height" ] || doramasia_height=720
@@ -3206,6 +3293,7 @@ resolve_doramasia_media() {
                     "$doramasia_height" "$doramasia_url" "$doramasia_url" "$doramasia_height" "$doramasia_url" "$doramasia_referrer" "$doramasia_url" "$doramasia_url" "$doramasia_url" "$doramasia_lang" "$doramasia_url"
                 return 0
                 ;;
+
             38585 | 576857)
                 doramasia_links="$(pelisplus_packed_host_links "$doramasia_embed" "$doramasia_refr/" "$doramasia_lang" Streamwish)" || continue
                 doramasia_links="$(printf '%s\n' "$doramasia_links" | sed 's/>PelisPlusHD$/>Doramasia/')"
@@ -3217,6 +3305,7 @@ resolve_doramasia_media() {
                     fi
                 done
                 ;;
+            *) debug_log "Doramasia: servidor $doramasia_server publicado pero todavía no soportado" ;;
         esac
     done
 }

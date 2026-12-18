@@ -30,7 +30,7 @@ An HTTP 429 pauses further JKAnime requests for 65 seconds.
 Películas and series use PelisPlusHD. Doramas search Doramasia and PelisPlusHD
 as separate sources. PelisPlusHD is deliberately not used for anime.
 Doramasia requires Python 3 and supports original audio with embedded Spanish
-subtitles through VOE, Streamwish and Vidhide.
+subtitles through Streamtape, VOE, Streamwish and Vidhide.
 
 Version 3.0 adds a single `Buscar` entry to the home menu. It opens the
 `Anime`, `Películas`, `Series`, and `Doramas` submenu, and each choice opens its
@@ -42,6 +42,12 @@ ani-cli-mx --type movie interstellar
 ani-cli-mx --type series -e s1e1 "mythic quest"
 ani-cli-mx --type dorama --source doramasia --language SUB -e s1e1 "belleza verdadera"
 ```
+
+Doramasia refreshes its rotating host list once after exhausting failed mirrors.
+Streamtape is preferred when published; VOE and packed HLS hosts remain fallbacks. It preserves the selected episode and language. `--debug` distinguishes
+missing-language links, unsupported servers, player-page checks and failed
+video decoding instead of reporting every failure as a language problem.
+A fresh link can still fail when the host or CDN rejects access.
 
 Use `--language SUB`, `LAT`, or `ESP` for doramas, series and movies. An explicit
 language stays selected while trying other mirrors; unavailable subtitles cause

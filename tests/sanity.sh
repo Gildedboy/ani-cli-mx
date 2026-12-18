@@ -1040,7 +1040,7 @@ run_windows_compat_smoke() {
         ANI_CLI_STATE_NAME=ani-cli-mx LOCALAPPDATA="$local_app_data_env" \
         ANI_CLI_PLAYER=debug ./ani-cli-mx-core -V)"
 
-    [ "$version_output" = "3.0.12" ]
+    [ "$version_output" = "3.0.13" ]
     [ -f "$local_app_data/ani-cli-mx/ani-hsts" ]
     grep -q 'GIT_INSTALL_ROOT' ani-cli-mx.cmd
     grep -q 'ANI_CLI_PACKAGE_MANAGER=scoop' ani-cli-mx.cmd
@@ -1549,6 +1549,8 @@ case "${1:-}" in
         run_fast_link_selection_smoke
         run_animeav1_mp4upload_smoke
         sh tests/doramasia.sh
+        sh tests/doramasia-recovery.sh
+        sh tests/streamtape.sh
         sh tests/pelisplus-current.sh
         run_pelisplus_provider_smoke
         run_pelisplus_timeout_smoke
@@ -1581,6 +1583,8 @@ case "${1:-}" in
         run_fast_link_selection_smoke
         run_animeav1_mp4upload_smoke
         sh tests/doramasia.sh
+        sh tests/doramasia-recovery.sh
+        sh tests/streamtape.sh
         sh tests/pelisplus-current.sh
         run_pelisplus_provider_smoke
         run_pelisplus_timeout_smoke
