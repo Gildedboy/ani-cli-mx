@@ -3203,6 +3203,7 @@ extract_doramasia_streamtape_link() {
     printf '%s' "$streamtape_page" | python3 -c '
 import re, sys, html
 from urllib.parse import urlparse
+sys.stdout.reconfigure(newline="\n")
 page = sys.stdin.read()
 pattern = r"document\.getElementById\([\x27\x22]botlink[\x27\x22]\)\.innerHTML\s*=\s*[\x27\x22]([^\x27\x22]*)[\x27\x22]\s*\+\s*\(\s*[\x27\x22]([^\x27\x22]*)[\x27\x22]\s*\)((?:\.substring\(\d+\))+)[\s;]"
 matches = list(re.finditer(pattern, page))
