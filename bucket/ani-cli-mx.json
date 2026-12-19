@@ -1,5 +1,5 @@
 {
-    "version": "3.0.15",
+    "version": "3.0.16",
     "description": "Spanish-first anime CLI for the terminal",
     "homepage": "https://github.com/Gildedboy/ani-cli-mx",
     "license": "GPL-3.0-or-later",
@@ -22,11 +22,11 @@
         "alternate player": "extras/vlc"
     },
     "url": [
-        "https://raw.githubusercontent.com/Gildedboy/ani-cli-mx/refs/tags/v3.0.15/ani-cli-mx-core",
-        "https://raw.githubusercontent.com/Gildedboy/ani-cli-mx/refs/tags/v3.0.15/ani-cli-mx.ps1"
+        "https://raw.githubusercontent.com/Gildedboy/ani-cli-mx/refs/tags/v3.0.16/ani-cli-mx-core",
+        "https://raw.githubusercontent.com/Gildedboy/ani-cli-mx/refs/tags/v3.0.16/ani-cli-mx.ps1"
     ],
     "hash": [
-        "5bc79f49db7a3a6620b1ace42c2400a71d784b3f3192784abd7c435de9d4f515",
+        "71b4883d5f8154ff63b3b5ac7f9a1ce7128979b66200f913e8937ec8283e92a4",
         "176f25c35cf3d41cc81606caebb4eac3d327bc310fb67de4c1fd6205fda14252"
     ],
     "bin": "ani-cli-mx.ps1",
