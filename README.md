@@ -271,9 +271,9 @@ brew install ani-cli-mx
 instala mpv, fzf y las versiones GNU de `sed`, `grep`, `timeout` y `mktemp` que
 usa ani-cli-mx, sin reemplazar las herramientas del sistema.
 
-ani-cli-mx usa mpv para reproducir. Si tienes IINA instalado, se usa IINA; para
-forzar mpv (necesario para el modo continuo y la ventana persistente) usa
-`ANI_CLI_PLAYER=mpv`.
+ani-cli-mx usa mpv para reproducir. Para usar IINA, define
+`ANI_CLI_PLAYER=iina`; el modo continuo y la ventana persistente solo funcionan
+con mpv.
 
 Herramientas opcionales de descarga:
 

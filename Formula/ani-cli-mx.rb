@@ -34,13 +34,10 @@ class AniCliMx < Formula
       PATH="#{opt_libexec}/gnubin:$PATH"
       export PATH
 
-      # Keep IINA when it is installed; otherwise use the mpv dependency.
-      if [ -z "${ANI_CLI_PLAYER:-}" ] &&
-          [ ! -x /Applications/IINA.app/Contents/MacOS/iina-cli ] &&
-          ! command -v iina >/dev/null 2>&1; then
-          ANI_CLI_PLAYER=mpv
-          export ANI_CLI_PLAYER
-      fi
+      # Default to the mpv dependency, like the original ani-cli; continuous
+      # mode and the persistent player window require mpv.
+      ANI_CLI_PLAYER="${ANI_CLI_PLAYER:-mpv}"
+      export ANI_CLI_PLAYER
 
       export ANI_CLI_NAME="ani-cli-mx"
       export ANI_CLI_LOG_TAG="ani-cli-mx"
@@ -51,9 +48,9 @@ class AniCliMx < Formula
 
   def caveats
     <<~EOS
-      ani-cli-mx uses mpv for playback unless IINA is installed.
-      To force a player, set ANI_CLI_PLAYER, for example:
-        export ANI_CLI_PLAYER=mpv
+      ani-cli-mx uses mpv for playback. To use another player, set
+      ANI_CLI_PLAYER, for example:
+        export ANI_CLI_PLAYER=iina
 
       Optional download tools:
         brew install aria2 ffmpeg yt-dlp
@@ -65,6 +62,7 @@ class AniCliMx < Formula
 
   test do
     assert_match version.to_s, shell_output("#{bin}/ani-cli-mx -V")
+    assert_match "ANI_CLI_PLAYER:-mpv", (bin/"ani-cli-mx").read
     assert_equal "a+b", pipe_output("#{libexec}/gnubin/sed 's|[[:space:]]\\+|+|g'", "a  b").chomp
   end
 end
