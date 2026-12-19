@@ -1,6 +1,6 @@
 #!/bin/sh
 
-version_number="3.0.15"
+version_number="3.0.16"
 app_name="${ANI_CLI_NAME:-${0##*/}}"
 log_tag="${ANI_CLI_LOG_TAG:-$app_name}"
 hist_state_name="${ANI_CLI_STATE_NAME:-$app_name}"
@@ -2949,7 +2949,8 @@ get_episode_url() {
     if [ "$authoritative_site" = "pelisplus" ] || [ "$authoritative_site" = "doramasia" ]; then
         dep_ch "openssl" "awk" "od" "dd"
         if [ "$authoritative_site" = doramasia ]; then
-            links="$(resolve_doramasia_media | sort -g -r -s)"
+            links="$(resolve_doramasia_media)" || exit 1
+            links="$(printf '%s\n' "$links" | sort -g -r -s)"
         else
             links="$(resolve_pelisplus_media | sort -g -r -s)"
         fi
@@ -3188,7 +3189,9 @@ try:
         slug = value.split(":",2)[-1]+"-"+token[1]+"x"+token[2]
         detail = query('query { detailEpisode(filter:{slug:%s}) {_id} }' % quote(slug))["detailEpisode"]
         rows = query('query { getEpisodeLinks(id:%s,app:"com.asiapp.doramasgo") { links_online {server lang link subtitles {language_code type}} } }' % quote(detail["_id"]))["getEpisodeLinks"]["links_online"]
+        if not rows: sys.exit(3)
         lang = sys.argv[4]
+        emitted = False
         for row in rows:
             is_sub = row["lang"] not in ("38","37") and any(s["language_code"] == "es" and s["type"] == "HARDSUB" for s in row.get("subtitles") or [])
             if not (is_sub if lang == "SUB" else row["lang"] == {"LAT":"38","ESP":"37"}.get(lang)): continue
@@ -3199,6 +3202,8 @@ try:
                 link = base64.b64decode(json.loads(base64.urlsafe_b64decode(payload+"="*(-len(payload)%4)))["link"]).decode()
             if link.startswith("https://") and not re.search(r"[\s<>]",link):
                 print("%s\t%s\t%s" % (row["server"],lang,link))
+                emitted = True
+        if not emitted: sys.exit(4)
 except Exception as e:
     print("Doramasia: "+str(e),file=sys.stderr)
     sys.exit(1)
@@ -3231,6 +3236,39 @@ print(sys.argv[1])
 ' "$1"
 }
 
+doramasia_web_confirms_unavailable() {
+    web_slug="${1##*:}"
+    case "$web_slug" in "" | *[!a-zA-Z0-9-]*) return 1 ;; esac
+    web_episode="$(printf '%s' "$2" | sed -nE 's/^s([0-9]+)e([0-9]+(\.[0-9]+)?)$/\1x\2/p')"
+    [ -n "$web_episode" ] || return 1
+    web_page="$(curl -fLsS --connect-timeout 5 --max-time 10 "$doramasia_refr/capitulos/$web_slug-$web_episode" -A "$agent" 2>/dev/null)" || return 1
+    printf '%s' "$web_page" | python3 -c '
+import sys
+from html.parser import HTMLParser
+
+class NoticeParser(HTMLParser):
+    heading = None
+    confirmed = False
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("h2", "h3", "h4"):
+            self.heading = []
+
+    def handle_data(self, data):
+        if self.heading is not None:
+            self.heading.append(data)
+
+    def handle_endtag(self, tag):
+        if tag in ("h2", "h3", "h4") and self.heading is not None:
+            self.confirmed |= " ".join("".join(self.heading).split()) == "Este episodio a\u00fan no est\u00e1 disponible."
+            self.heading = None
+
+parser = NoticeParser()
+parser.feed(sys.stdin.buffer.read().decode("utf-8"))
+sys.exit(0 if parser.confirmed else 1)
+'
+}
+
 resolve_doramasia_media() {
     doramasia_language="${ANI_CLI_DORAMA_LANGUAGE:-${ANI_CLI_PELISPLUS_LANGUAGE:-SUB}}"
     doramasia_language="$(printf '%s' "$doramasia_language" | tr '[:lower:]' '[:upper:]')"
@@ -3238,22 +3276,35 @@ resolve_doramasia_media() {
     debug_log "Doramasia: contenido $id, episodio $ep_no, idioma $doramasia_language"
     # The API rotates which hosts it publishes. Refresh once after exhausting
     # the first response; never change the requested language or episode.
+    doramasia_empty_count=0
+    doramasia_filtered_count=0
     for doramasia_catalog_attempt in 1 2; do
         debug_log "Doramasia: consulta de servidores $doramasia_catalog_attempt/2"
-        doramasia_mirrors="$(doramasia_catalog mirrors "$id" "$ep_no" "$doramasia_language")" || {
-            printf 'Doramasia: no se pudieron consultar los servidores del episodio.\n' >&2
-            return 1
-        }
-        if [ -z "$doramasia_mirrors" ]; then
-            printf 'Doramasia: esta respuesta no publica enlaces para %s.\n' "$doramasia_language" >&2
-            continue
-        fi
+        doramasia_status=0
+        doramasia_mirrors="$(doramasia_catalog mirrors "$id" "$ep_no" "$doramasia_language")" || doramasia_status=$?
+        case "$doramasia_status" in
+            0) [ -n "$doramasia_mirrors" ] || continue ;;
+            3) doramasia_empty_count=$((doramasia_empty_count + 1)); continue ;;
+            4) doramasia_filtered_count=$((doramasia_filtered_count + 1)); continue ;;
+            *) printf 'Doramasia: no se pudieron consultar los servidores del episodio.\n' >&2; return 1 ;;
+        esac
         doramasia_resolved="$(resolve_doramasia_mirrors "$doramasia_mirrors")" || doramasia_resolved=''
         if [ -n "$doramasia_resolved" ]; then
             printf '%s\n' "$doramasia_resolved"
             return 0
         fi
     done
+    if [ "$doramasia_empty_count" -eq 2 ]; then
+        if doramasia_web_confirms_unavailable "$id" "$ep_no"; then
+            printf '%s\n' 'Este episodio aún no está disponible.' >&2
+        else
+            printf 'Doramasia no devolvió enlaces para este episodio. No se pudo confirmar su disponibilidad en la web.\n' >&2
+        fi
+    elif [ "$doramasia_filtered_count" -gt 0 ] && [ "$((doramasia_empty_count + doramasia_filtered_count))" -eq 2 ]; then
+        printf 'Doramasia: el capítulo no tiene enlaces compatibles con %s.\n' "$doramasia_language" >&2
+    else
+        printf 'Doramasia: no se pudo reproducir el capítulo con los servidores disponibles.\n' >&2
+    fi
     return 1
 }
 

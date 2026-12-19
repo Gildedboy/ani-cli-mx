@@ -32,7 +32,13 @@ if result=$(resolve_doramasia_media 2> "$task_tmp/messages"); then exit 1; fi
 [ "$(cat "$counter")" = 2 ]
 [ -z "$result" ]
 grep -q 'no pudo decodificar' "$task_tmp/messages"
-doramasia_catalog() { :; }
+doramasia_catalog() { return 3; }
+doramasia_refr=https://doramasia.test
+agent=test
+curl() { printf '%s' '<script>{"episodeUnavailable":"Este episodio aún no está disponible."}</script>'; }
 if resolve_doramasia_media > "$task_tmp/output" 2> "$task_tmp/messages"; then exit 1; fi
-grep -q 'no publica enlaces para SUB' "$task_tmp/messages"
+grep -q 'No se pudo confirmar su disponibilidad' "$task_tmp/messages"
+curl() { printf '%s' '<h4>Este episodio aún no está disponible.</h4><p>Telegram</p>'; }
+if resolve_doramasia_media > "$task_tmp/output" 2> "$task_tmp/messages"; then exit 1; fi
+[ "$(cat "$task_tmp/messages")" = 'Este episodio aún no está disponible.' ]
 printf 'Doramasia signed-link renewal and accurate failures passed.\n'
