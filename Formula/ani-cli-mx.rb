@@ -7,11 +7,13 @@ class AniCliMx < Formula
   head "https://github.com/Gildedboy/ani-cli-mx.git", branch: "main"
 
   depends_on "coreutils"
+  depends_on "ffmpeg"
   depends_on "fzf"
   depends_on "gnu-sed"
   depends_on "grep"
   depends_on :macos
-  depends_on "mpv"
+  depends_on "yt-dlp"
+  depends_on "mpv" => :recommended
 
   uses_from_macos "curl"
   uses_from_macos "python"
@@ -34,10 +36,13 @@ class AniCliMx < Formula
       PATH="#{opt_libexec}/gnubin:$PATH"
       export PATH
 
-      # Default to the mpv dependency, like the original ani-cli; continuous
-      # mode and the persistent player window require mpv.
-      ANI_CLI_PLAYER="${ANI_CLI_PLAYER:-mpv}"
-      export ANI_CLI_PLAYER
+      # Like the original ani-cli on macOS: prefer IINA, then fall back to mpv.
+      if [ -z "${ANI_CLI_PLAYER:-}" ] &&
+          [ ! -x /Applications/IINA.app/Contents/MacOS/iina-cli ] &&
+          ! command -v iina >/dev/null 2>&1; then
+          ANI_CLI_PLAYER=mpv
+          export ANI_CLI_PLAYER
+      fi
 
       export ANI_CLI_NAME="ani-cli-mx"
       export ANI_CLI_LOG_TAG="ani-cli-mx"
@@ -48,12 +53,12 @@ class AniCliMx < Formula
 
   def caveats
     <<~EOS
-      ani-cli-mx uses mpv for playback. To use another player, set
-      ANI_CLI_PLAYER, for example:
-        export ANI_CLI_PLAYER=iina
+      On macOS you can install IINA player instead of mpv for better experience:
+        brew install --cask iina
 
-      Optional download tools:
-        brew install aria2 ffmpeg yt-dlp
+      Continuous playback and the persistent player window require mpv. To use
+      mpv even when IINA is installed:
+        export ANI_CLI_PLAYER=mpv
 
       Update with Homebrew instead of `ani-cli-mx -U`:
         brew upgrade ani-cli-mx
@@ -62,7 +67,8 @@ class AniCliMx < Formula
 
   test do
     assert_match version.to_s, shell_output("#{bin}/ani-cli-mx -V")
-    assert_match "ANI_CLI_PLAYER:-mpv", (bin/"ani-cli-mx").read
+    assert_match "No se encontraron resultados",
+                 shell_output("#{bin}/ani-cli-mx -t anime zzqxxj-titulo-que-no-existe-123 2>&1", 1)
     assert_equal "a+b", pipe_output("#{libexec}/gnubin/sed 's|[[:space:]]\\+|+|g'", "a  b").chomp
   end
 end

@@ -264,22 +264,20 @@ Instala [Homebrew](https://brew.sh) si todavía no lo tienes y luego ejecuta:
 ```sh
 brew tap gildedboy/ani-cli-mx https://github.com/Gildedboy/ani-cli-mx
 brew trust gildedboy/ani-cli-mx
-brew install ani-cli-mx
+brew install ani-cli-mx && brew install --cask iina
 ```
+
+*¿Por qué IINA y no mpv? Es un reemplazo directo de mpv para macOS, se integra bien
+con la interfaz del sistema, funciona muy bien en Apple Silicon y es de código
+abierto.*
 
 `brew trust` es necesario porque el tap no es oficial de Homebrew. La fórmula
-instala mpv, fzf y las versiones GNU de `sed`, `grep`, `timeout` y `mktemp` que
-usa ani-cli-mx, sin reemplazar las herramientas del sistema.
+instala mpv, fzf, ffmpeg, yt-dlp y las versiones GNU de `sed`, `grep`, `timeout` y
+`mktemp` que usa ani-cli-mx, sin reemplazar las herramientas del sistema.
 
-ani-cli-mx usa mpv para reproducir. Para usar IINA, define
-`ANI_CLI_PLAYER=iina`; el modo continuo y la ventana persistente solo funcionan
-con mpv.
-
-Herramientas opcionales de descarga:
-
-```sh
-brew install aria2 ffmpeg yt-dlp
-```
+ani-cli-mx usa IINA si está instalado y, si no, mpv. El modo continuo y la ventana
+persistente solo funcionan con mpv; para usar mpv aunque tengas IINA, define
+`ANI_CLI_PLAYER=mpv`.
 
 </details>
 
