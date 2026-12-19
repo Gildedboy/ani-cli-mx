@@ -1,6 +1,6 @@
 #!/bin/sh
 
-version_number="3.0.14"
+version_number="3.0.15"
 app_name="${ANI_CLI_NAME:-${0##*/}}"
 log_tag="${ANI_CLI_LOG_TAG:-$app_name}"
 hist_state_name="${ANI_CLI_STATE_NAME:-$app_name}"
@@ -831,9 +831,7 @@ episode_display_label() {
         __jk_last) printf '%s\n' 'Ir al último episodio' ;;
         __jk_find) printf '%s\n' 'Buscar número de episodio' ;;
         s[0-9]*e[0-9]*)
-            printf 'Temporada %s · Episodio %s\n' \
-                "$(printf '%s' "$1" | sed -nE 's/^s([0-9]+)e([0-9]+)$/\1/p')" \
-                "$(printf '%s' "$1" | sed -nE 's/^s([0-9]+)e([0-9]+)$/\2/p')"
+            printf '%s\n' "$1" | sed -E 's/^s([0-9]+)e([0-9]+(\.[0-9]+)?)$/Temporada \1 · Episodio \2/'
             ;;
         [0-9]*) printf 'Episodio %s\n' "$1" ;;
         movie) printf '%s\n' Película ;;
@@ -3185,7 +3183,7 @@ try:
             if row["count_links"]:
                 print("s%se%s" % (row["season_number"],row["episode_number"]))
     elif action == "mirrors":
-        token = re.fullmatch(r"s(\d+)e(\d+)",sys.argv[3])
+        token = re.fullmatch(r"s(\d+)e(\d+(?:\.\d+)?)",sys.argv[3])
         if not token: raise ValueError("Episodio inválido")
         slug = value.split(":",2)[-1]+"-"+token[1]+"x"+token[2]
         detail = query('query { detailEpisode(filter:{slug:%s}) {_id} }' % quote(slug))["detailEpisode"]
@@ -3834,7 +3832,7 @@ random_episode_number() (
 )
 
 select_episode() {
-    stdin=$(cat -)
+    stdin=$(tr -d '\r')
     [ -z "$stdin" ] && return 1
 
     last_watched_ep="$(last_watched_episode_for_current_anime)"
