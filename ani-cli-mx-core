@@ -1,6 +1,6 @@
 #!/bin/sh
 
-version_number="3.0.13"
+version_number="3.0.14"
 app_name="${ANI_CLI_NAME:-${0##*/}}"
 log_tag="${ANI_CLI_LOG_TAG:-$app_name}"
 hist_state_name="${ANI_CLI_STATE_NAME:-$app_name}"
@@ -3143,12 +3143,21 @@ doramasia_catalog() {
     python3 - "$@" <<'PY'
 import base64, concurrent.futures, json, re, subprocess, sys
 
+sys.stdout.reconfigure(encoding="utf-8", newline="\n")
+sys.stderr.reconfigure(encoding="utf-8", newline="\n")
+
 def query(q):
     p = subprocess.run(["curl", "-fLsS", "--connect-timeout", "10", "--max-time", "45",
         "https://user-api.seriesapi.co/graphql", "-H", "Content-Type: application/json",
         "-H", "x-brand-host: doramasia.com", "--data-binary", json.dumps({"query":q})],
-        capture_output=True, text=True, check=True)
-    d = json.loads(p.stdout)
+        capture_output=True, check=True)
+    d = json.loads(p.stdout.decode("utf-8-sig"))
+    if any("too many requests" in str(error.get("message", "")).lower()
+           for error in d.get("errors") or []):
+        page = re.search(r"\bpage:(\d+)", q)
+        context = f" al cargar la página {page[1]} del catálogo" if page else ""
+        raise ValueError(f"El servidor limitó temporalmente las consultas{context} (Too Many Requests). Espera un momento y vuelve a intentar.")
+
     if d.get("errors") or not d.get("data"):
         raise ValueError("Doramasia rechazó la consulta")
     return d["data"]
@@ -3316,8 +3325,14 @@ search_doramas() {
         doramasia) doramasia_catalog search "$1" ;;
         pelisplus) search_pelisplus "$1" dorama ;;
         *)
-            doramasia_catalog search "$1"
-            search_pelisplus "$1" dorama
+            dorama_search_failed=0
+            doramasia_results="$(doramasia_catalog search "$1")" || dorama_search_failed=1
+            pelisplus_results="$(search_pelisplus "$1" dorama)"
+            if [ -n "$doramasia_results" ] || [ -n "$pelisplus_results" ]; then
+                printf '%s\n' "$doramasia_results" "$pelisplus_results" | sed '/^$/d'
+            else
+                return "$dorama_search_failed"
+            fi
             ;;
     esac
 }
@@ -5182,7 +5197,7 @@ while :; do
                 anime_list="$(search_anime "$encoded_query")"
                 [ -z "$anime_list" ] && diagnose_empty_search "$encoded_query"
             elif [ "$media_kind" = dorama ]; then
-                anime_list="$(search_doramas "$query")"
+                anime_list="$(search_doramas "$query")" || die "No se pudo completar la búsqueda de doramas. Intenta de nuevo."
                 [ -n "$anime_list" ] || die "No se encontraron doramas en las fuentes seleccionadas"
             else
                 anime_list="$(search_pelisplus "$query" "$media_kind")"
