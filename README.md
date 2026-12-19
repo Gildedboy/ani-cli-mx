@@ -2,39 +2,41 @@
 
 > Aviso: Películas y series: la reproducción con PelisPlus no funciona actualmente. Estamos trabajando en una solución.
 
-`ani-cli-mx` is a Spanish-first terminal client for anime, películas, series y doramas.
+`ani-cli-mx` es un cliente de terminal en español para ver anime, películas, series y doramas.
 
-This is an independent community project. It is not affiliated with, maintained by, or endorsed by any other project or team.
+Este es un proyecto comunitario independiente. No está afiliado, mantenido ni respaldado por ningún otro proyecto o equipo.
 
-Anime keeps its existing provider coverage in this order:
+El anime conserva su cobertura de proveedores en este orden:
 
 1. AnimeAV1
 2. JKAnime
-3. AniDB as the maintained English fallback
-4. AnimeX as the second English fallback, with multiple mirrors
+3. AniDB como respaldo en inglés mantenido
+4. AnimeX como segundo respaldo en inglés, con varios mirrors
 
-AnimeAV1 prefers HLS when published, then Voe, PDrain, YourUpload, and MP4Upload as a
-fallback. Voe requires Python 3 to decode its player data and preserves the
-final embed referrer. Players using FFmpeg 6 or older prefer the next mirror
-because seeking Zilla AV1 HLS failed in validation. Every selected mirror is checked with mpv. Download-only
-pages are skipped during playback. See the
-[current AnimeAV1 audit](docs/animeav1-audit-2026-10-05.md) for coverage and
-the status of the other hosts.
+AnimeAV1 prefiere HLS cuando está publicado y, como respaldo, Voe, PDrain, YourUpload y
+MP4Upload. Voe requiere Python 3 para decodificar los datos de su reproductor y conserva
+el referrer final del embed. Los reproductores con FFmpeg 6 o anterior prefieren el
+siguiente mirror porque adelantar o retroceder en HLS AV1 de Zilla falló durante la
+validación. Cada mirror seleccionado se comprueba con mpv. Las páginas que solo
+ofrecen descarga se omiten durante la reproducción. Consulta la
+[auditoría actual de AnimeAV1](docs/animeav1-audit-2026-10-05.md) para ver la
+cobertura y el estado de los demás hosts.
 
-JKAnime loads episode pages on demand instead of fetching the complete catalog.
-The episode picker supports page navigation, a specific episode number, and the
-latest episode. Pages are cached for five minutes; next/previous playback loads
-an adjacent page only when needed. Decimal episodes and catalog gaps are preserved.
-An HTTP 429 pauses further JKAnime requests for 65 seconds.
+JKAnime carga las páginas de episodios bajo demanda en lugar de descargar el catálogo
+completo. El selector de episodios permite navegar por páginas, elegir un número de
+episodio concreto o el episodio más reciente. Las páginas se guardan en caché durante
+cinco minutos; la reproducción siguiente/anterior carga una página adyacente solo
+cuando hace falta. Se conservan los episodios decimales y los huecos del catálogo.
+Un HTTP 429 pausa las siguientes peticiones a JKAnime durante 65 segundos.
 
-Películas and series use PelisPlusHD. Doramas search Doramasia and PelisPlusHD
-as separate sources. PelisPlusHD is deliberately not used for anime.
-Doramasia requires Python 3 and supports original audio with embedded Spanish
-subtitles through Streamtape, VOE, Streamwish and Vidhide.
+Películas y series usan PelisPlusHD. Los doramas buscan en Doramasia y PelisPlusHD
+como fuentes separadas. PelisPlusHD no se usa para anime de forma intencional.
+Doramasia requiere Python 3 y admite audio original con subtítulos en español
+incrustados mediante Streamtape, VOE, Streamwish y Vidhide.
 
-Version 3.0 adds a single `Buscar` entry to the home menu. It opens the
-`Anime`, `Películas`, `Series`, and `Doramas` submenu, and each choice opens its
-own search input. Direct searches must identify the content type:
+La versión 3.0 añade una única entrada `Buscar` al menú principal. Abre el submenú
+`Anime`, `Películas`, `Series` y `Doramas`, y cada opción abre su propio campo de
+búsqueda. Las búsquedas directas deben indicar el tipo de contenido:
 
 ```sh
 ani-cli-mx --type anime "blue lock"
@@ -43,114 +45,123 @@ ani-cli-mx --type series -e s1e1 "mythic quest"
 ani-cli-mx --type dorama --source doramasia --language SUB -e s1e1 "belleza verdadera"
 ```
 
-Doramasia refreshes its rotating host list once after exhausting failed mirrors.
-Streamtape is preferred when published; VOE and packed HLS hosts remain fallbacks. It preserves the selected episode and language. `--debug` distinguishes
-missing-language links, unsupported servers, player-page checks and failed
-video decoding instead of reporting every failure as a language problem.
-A fresh link can still fail when the host or CDN rejects access.
+Doramasia actualiza una vez su lista rotativa de hosts después de agotar los mirrors
+fallidos. Streamtape tiene preferencia cuando está publicado; VOE y los hosts HLS
+empaquetados quedan como respaldo. Se conservan el episodio y el idioma seleccionados.
+`--debug` distingue entre enlaces sin el idioma pedido, servidores no compatibles,
+comprobaciones de la página del reproductor y fallos al decodificar el video, en lugar
+de reportar todos los fallos como un problema de idioma.
+Un enlace recién obtenido todavía puede fallar si el host o la CDN rechazan el acceso.
 
-Use `--language SUB`, `LAT`, or `ESP` for doramas, series and movies. An explicit
-language stays selected while trying other mirrors; unavailable subtitles cause
-a visible failure instead of silently starting dubbed audio.
-`ANI_CLI_DORAMA_LANGUAGE` also sets the language for both dorama providers;
-Doramasia defaults to `SUB`. The existing `ANI_CLI_PELISPLUS_LANGUAGE` is supported.
+Usa `--language SUB`, `LAT` o `ESP` para doramas, series y películas. Un idioma
+indicado de forma explícita se mantiene al probar otros mirrors; si no hay subtítulos
+disponibles, se muestra un error visible en lugar de iniciar el audio doblado sin avisar.
+`ANI_CLI_DORAMA_LANGUAGE` también define el idioma para ambos proveedores de doramas;
+Doramasia usa `SUB` por defecto. Se sigue admitiendo `ANI_CLI_PELISPLUS_LANGUAGE`.
 
-Use `--debug` to report a provider problem. It prints the resolved links,
-referrers, source, language, and selected URL without opening a player:
+Usa `--debug` para reportar un problema con un proveedor. Muestra los enlaces
+resueltos, los referrers, la fuente, el idioma y la URL seleccionada sin abrir un
+reproductor:
 
 ```sh
 ani-cli-mx --debug --type series -e s5e2 "elementary"
 ```
 
-For PelisPlusHD playback, the resolver follows and preserves the complete
-chain: content page → Embed69 → optional SHA-256 proof-of-work and AES-256-CBC
-decryption → Vidhide-compatible host → local P.A.C.K.E.R. unpacking → HLS
-master/variant playlist. Movie pages currently use the encrypted Embed69 path;
-series and doramas expose server embeds directly. Vidhide/P.A.C.K.E.R. and HLS
-selection are shared by all three types. The resolver never evaluates the
-provider's JavaScript and carries the final embed referrer into mpv.
+Para reproducir desde PelisPlusHD, el resolvedor sigue y conserva la cadena completa:
+página del contenido → Embed69 → prueba de trabajo SHA-256 opcional y descifrado
+AES-256-CBC → host compatible con Vidhide → desempaquetado local de P.A.C.K.E.R. →
+playlist HLS maestra/variante. Las páginas de películas usan actualmente la ruta
+cifrada de Embed69; las series y los doramas exponen directamente los embeds de los
+servidores. La selección de Vidhide/P.A.C.K.E.R. y de HLS es común a los tres tipos.
+El resolvedor nunca ejecuta el JavaScript del proveedor y pasa a mpv el referrer final
+del embed.
 
-PelisPlusHD mirror pages, HLS manifests, and video probes allow 45 seconds by
-default. A failed mirror request moves to the next mirror without repeating
-the same 45-second request. Search and catalog requests keep their shorter
-limits. This fixes the timeout reported for Elementary season 7, episode 2.
-`ANI_CLI_PELISPLUS_RESOLVER_TIMEOUT` and `ANI_CLI_PELISPLUS_PROBE_TIMEOUT`
-override these limits; explicitly configured `ANI_CLI_RESOLVER_TIMEOUT` and
-`ANI_CLI_PROBE_TIMEOUT` remain respected.
+Las páginas de mirrors de PelisPlusHD, los manifiestos HLS y las comprobaciones de
+video tienen un límite de 45 segundos por defecto. Si la petición a un mirror falla,
+se pasa al siguiente sin repetir la misma petición de 45 segundos. Las peticiones de
+búsqueda y de catálogo mantienen sus límites más cortos. Esto corrige el tiempo de
+espera agotado reportado en Elementary, temporada 7, episodio 2.
+`ANI_CLI_PELISPLUS_RESOLVER_TIMEOUT` y `ANI_CLI_PELISPLUS_PROBE_TIMEOUT` cambian estos
+límites; se siguen respetando `ANI_CLI_RESOLVER_TIMEOUT` y `ANI_CLI_PROBE_TIMEOUT`
+cuando se configuran explícitamente.
 
-The episode picker includes `Elegir un capítulo aleatorio` for anime,
-series and doramas. It selects a real catalog entry, preserves decimal and
-season/episode tokens, and avoids immediately repeating the current episode
-when another is available. JKAnime picks a random catalog page and then an
-episode, loading at most one additional page if necessary; it does not fetch
-the complete series. Pages are selected equally, so episodes on shorter pages
-do not have exactly the same probability as episodes on longer pages.
+El selector de episodios incluye `Elegir un capítulo aleatorio` para anime, series y
+doramas. Elige una entrada real del catálogo, conserva los episodios decimales y los
+identificadores de temporada/episodio, y evita repetir de inmediato el episodio actual
+cuando hay otro disponible. JKAnime elige una página aleatoria del catálogo y después
+un episodio, cargando como mucho una página adicional si hace falta; no descarga la
+serie completa. Todas las páginas tienen la misma probabilidad, así que los episodios
+de páginas más cortas no tienen exactamente la misma probabilidad que los de páginas
+más largas.
 
-The playback menu offers `Activar modo aleatorio`: each time an episode ends,
-it chooses another random catalog episode and loads it in the same managed mpv
-window. Random autoplay and ordered continuous playback are mutually exclusive;
-activating one replaces the other. Disabling the active mode returns to manual
-playback. Next/Previous still follow catalog order. Movies omit both modes.
+El menú de reproducción ofrece `Activar modo aleatorio`: cada vez que termina un
+episodio, elige otro episodio aleatorio del catálogo y lo carga en la misma ventana de
+mpv gestionada. La reproducción aleatoria automática y la reproducción continua en
+orden son excluyentes; activar una reemplaza a la otra. Desactivar el modo activo
+vuelve a la reproducción manual. Siguiente/Anterior siguen respetando el orden del
+catálogo. Las películas no incluyen ninguno de los dos modos.
 
-`Elegir calidad de video` appears only in managed, persistent mpv playback
-when the active PelisPlusHD/Vidhide source exposes at least two distinct,
-explicit resolutions that pass decoding checks. Failed variants are excluded;
-other sources and unsupported players do not offer this action. A selection
-is checked again before loading, retains position and pause state, and carries
-the chosen link's headers/referrer. If that check fails, the current video
-keeps playing. Resolutions are shown as reported, including 1076p when present.
-Alternative checks are cached per episode and may delay the first menu opening
-while playback continues. A successful startup probe does not guarantee future
-availability. See the [quality audit](docs/quality-random-audit-2026-10-10.md).
+`Elegir calidad de video` aparece solo en la reproducción persistente con mpv
+gestionado cuando la fuente PelisPlusHD/Vidhide activa ofrece al menos dos
+resoluciones distintas y explícitas que pasan las comprobaciones de decodificación.
+Las variantes que fallan se excluyen; otras fuentes y reproductores no compatibles no
+ofrecen esta acción. La selección se vuelve a comprobar antes de cargarla, conserva la
+posición y el estado de pausa, y mantiene las cabeceras/referrer del enlace elegido.
+Si esa comprobación falla, el video actual sigue reproduciéndose. Las resoluciones se
+muestran tal como se reportan, incluido 1076p cuando aparece. Las comprobaciones de
+alternativas se guardan en caché por episodio y pueden retrasar la primera apertura
+del menú mientras continúa la reproducción. Que una comprobación inicial funcione no
+garantiza que la calidad siga disponible después. Consulta la
+[auditoría de calidad](docs/quality-random-audit-2026-10-10.md).
 
-## Table of Contents
+## Índice
 
-- [Install](#install)
-- [Update](#update)
-- [Uninstall](#uninstall)
-- [Dependencies](#dependencies)
-  - [Optional Dependencies](#optional-dependencies)
+- [Instalación](#instalación)
+- [Actualización](#actualización)
+- [Desinstalación](#desinstalación)
+- [Dependencias](#dependencias)
+  - [Dependencias opcionales](#dependencias-opcionales)
   - [Ani-Skip](#ani-skip)
-- [Usage](#usage)
-- [FAQ](#faq)
-- [Docs](#docs)
-- [Important](#important)
+- [Uso](#uso)
+- [Preguntas frecuentes](#preguntas-frecuentes)
+- [Documentación](#documentación)
+- [Importante](#importante)
 
-## Install
+## Instalación
 
-Choose the distro path that already works for you.
+Elige el método que corresponda a tu sistema.
 
 <details>
-<summary>Arch-Based Distros</summary>
+<summary>Distribuciones basadas en Arch</summary>
 
-Stable package: `ani-cli-mx`
+Paquete estable: `ani-cli-mx`
 
-Command after install: `ani-cli-mx`
+Comando tras instalar: `ani-cli-mx`
 
 ```sh
 yay -S ani-cli-mx
 paru -S ani-cli-mx
 ```
 
-Development package: `ani-cli-mx-git`
+Paquete de desarrollo: `ani-cli-mx-git`
 
-Command after install: `ani-cli-mx-git`
+Comando tras instalar: `ani-cli-mx-git`
 
 ```sh
 yay -S ani-cli-mx-git
 paru -S ani-cli-mx-git
 ```
 
-`ani-cli-mx-git` is the separate development version.
+`ani-cli-mx-git` es la versión de desarrollo, separada de la estable.
 
 </details>
 
 <details>
-<summary>Ubuntu-Based Distros</summary>
+<summary>Distribuciones basadas en Ubuntu</summary>
 
-Command after install: `ani-cli-mx`
+Comando tras instalar: `ani-cli-mx`
 
-Add the PPA and install:
+Agrega el PPA e instala:
 
 ```sh
 sudo add-apt-repository ppa:gilded30/ani-cli-mx
@@ -158,7 +169,7 @@ sudo apt update
 sudo apt install ani-cli-mx
 ```
 
-Optional packages:
+Paquetes opcionales:
 
 - `aria2`
 - `yt-dlp`
@@ -170,59 +181,59 @@ Optional packages:
 <details>
 <summary>Windows</summary>
 
-Git for Windows provides the shell runtime, while mpv, fzf, and ani-cli-mx run
-as Windows applications.
+Git for Windows aporta el entorno de shell, mientras que mpv, fzf y ani-cli-mx se
+ejecutan como aplicaciones de Windows.
 
-Copy and run these commands one at a time in PowerShell.
+Copia y ejecuta estos comandos uno por uno en PowerShell.
 
-1. Allow local PowerShell scripts for your user:
+1. Permite los scripts locales de PowerShell para tu usuario:
 
 ```powershell
 Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
 ```
 
-2. Install Scoop if it is not already available:
+2. Instala Scoop si todavía no lo tienes:
 
 ```powershell
 Invoke-RestMethod -Uri https://get.scoop.sh | Invoke-Expression
 ```
 
-3. Install Git:
+3. Instala Git:
 
 ```powershell
 scoop install git
 ```
 
-Git must be installed before adding buckets because Scoop buckets are Git
-repositories.
+Git debe instalarse antes de agregar buckets, porque los buckets de Scoop son
+repositorios Git.
 
-4. Add the `extras` bucket:
+4. Agrega el bucket `extras`:
 
 ```powershell
 scoop bucket add extras
 ```
 
-5. Add the ani-cli-mx bucket:
+5. Agrega el bucket de ani-cli-mx:
 
 ```powershell
 scoop bucket add ani-cli-mx https://github.com/Gildedboy/ani-cli-mx
 ```
 
-6. Install ani-cli-mx:
+6. Instala ani-cli-mx:
 
 ```powershell
 scoop install ani-cli-mx
 ```
 
-The package installs curl, grep, sed, OpenSSL, fzf, Python 3, and mpv as declared
-runtime dependencies. Git for Windows supplies the Bash runtime. Windows
-Terminal is recommended; run ani-cli-mx from PowerShell or from its Git Bash profile:
+El paquete instala curl, grep, sed, OpenSSL, fzf, Python 3 y mpv como dependencias
+declaradas. Git for Windows aporta el entorno Bash. Se recomienda Windows Terminal;
+ejecuta ani-cli-mx desde PowerShell o desde su perfil de Git Bash:
 
 ```powershell
 ani-cli-mx -t anime "blue lock"
 ```
 
-Optional download and alternate-player tools:
+Herramientas opcionales de descarga y reproductor alternativo:
 
 ```powershell
 scoop install aria2 ffmpeg yt-dlp
@@ -232,20 +243,48 @@ scoop install aria2 ffmpeg yt-dlp
 scoop install vlc
 ```
 
-The Windows PowerShell launcher resolves Git for Windows explicitly and owns
-the console session so `Ctrl-C` exits ani-cli-mx directly instead of showing cmd.exe's
-`Desea terminar el trabajo por lotes (S/N)?` confirmation.
+El lanzador de PowerShell para Windows localiza Git for Windows de forma explícita y
+controla la sesión de consola, así que `Ctrl-C` cierra ani-cli-mx directamente en
+lugar de mostrar la confirmación de cmd.exe
+`Desea terminar el trabajo por lotes (S/N)?`.
 
-The standalone Git Bash window uses Mintty and may not interact correctly with
-fzf. Prefer a Git Bash profile hosted by Windows Terminal when you want a Bash
-prompt.
+La ventana independiente de Git Bash usa Mintty y puede no funcionar bien con fzf.
+Si quieres una terminal Bash, es preferible usar un perfil de Git Bash dentro de
+Windows Terminal.
 
 </details>
 
 <details>
-<summary>Run From Clone</summary>
+<summary>macOS</summary>
 
-Command: `./ani-cli-mx`
+Comando tras instalar: `ani-cli-mx`
+
+Instala [Homebrew](https://brew.sh) si todavía no lo tienes y luego ejecuta:
+
+```sh
+brew tap gildedboy/ani-cli-mx https://github.com/Gildedboy/ani-cli-mx
+brew trust gildedboy/ani-cli-mx
+brew install ani-cli-mx && brew install --cask iina
+```
+
+*¿Por qué IINA y no mpv? Es un reemplazo directo de mpv para macOS, se integra bien
+con la interfaz del sistema, funciona muy bien en Apple Silicon y es de código
+abierto.*
+
+`brew trust` es necesario porque el tap no es oficial de Homebrew. La fórmula
+instala mpv, fzf, ffmpeg, yt-dlp y las versiones GNU de `sed`, `grep`, `timeout` y
+`mktemp` que usa ani-cli-mx, sin reemplazar las herramientas del sistema.
+
+ani-cli-mx usa IINA si está instalado y, si no, mpv. El modo continuo y la ventana
+persistente solo funcionan con mpv; para usar mpv aunque tengas IINA, define
+`ANI_CLI_PLAYER=mpv`.
+
+</details>
+
+<details>
+<summary>Ejecutar desde el repositorio clonado</summary>
+
+Comando: `./ani-cli-mx`
 
 ```sh
 git clone https://github.com/Gildedboy/ani-cli-mx.git
@@ -256,11 +295,11 @@ cd ani-cli-mx
 </details>
 
 <details>
-<summary>Manual Install</summary>
+<summary>Instalación manual</summary>
 
-Command after install: `ani-cli-mx`
+Comando tras instalar: `ani-cli-mx`
 
-System-wide:
+Para todo el sistema:
 
 ```sh
 git clone https://github.com/Gildedboy/ani-cli-mx.git
@@ -270,7 +309,7 @@ sudo install -Dm755 ani-cli-mx /usr/local/bin/ani-cli-mx
 sudo install -Dm644 ani-cli-mx.1 /usr/local/share/man/man1/ani-cli-mx.1
 ```
 
-User-local:
+Solo para tu usuario:
 
 ```sh
 git clone https://github.com/Gildedboy/ani-cli-mx.git
@@ -282,17 +321,17 @@ install -Dm644 ani-cli-mx.1 "$HOME/.local/share/man/man1/ani-cli-mx.1"
 
 </details>
 
-## Update
+## Actualización
 
 <details>
-<summary>Arch-Based Distros</summary>
+<summary>Distribuciones basadas en Arch</summary>
 
 ```sh
 yay -Syu ani-cli-mx
 paru -Syu ani-cli-mx
 ```
 
-For the development package:
+Para el paquete de desarrollo:
 
 ```sh
 yay -Syu ani-cli-mx-git
@@ -302,7 +341,7 @@ paru -Syu ani-cli-mx-git
 </details>
 
 <details>
-<summary>Ubuntu-Based Distros</summary>
+<summary>Distribuciones basadas en Ubuntu</summary>
 
 ```sh
 sudo apt update
@@ -322,16 +361,28 @@ scoop update
 scoop update ani-cli-mx
 ```
 
-`ani-cli-mx -U` delegates to Scoop for a Scoop-managed Windows installation.
+En una instalación de Windows gestionada por Scoop, `ani-cli-mx -U` delega la
+actualización en Scoop.
 
 </details>
 
 <details>
-<summary>Manual Install</summary>
+<summary>macOS</summary>
 
-For manual installs, pull the repo again and reinstall the files:
+```sh
+brew update
+brew upgrade ani-cli-mx
+```
 
-System-wide:
+</details>
+
+<details>
+<summary>Instalación manual</summary>
+
+En instalaciones manuales, vuelve a descargar los cambios del repositorio y reinstala
+los archivos:
+
+Para todo el sistema:
 
 ```sh
 git pull
@@ -341,7 +392,7 @@ sudo install -Dm644 ani-cli-mx.1 /usr/local/share/man/man1/ani-cli-mx.1
 hash -r
 ```
 
-User-local:
+Solo para tu usuario:
 
 ```sh
 git pull
@@ -351,35 +402,36 @@ install -Dm644 ani-cli-mx.1 "$HOME/.local/share/man/man1/ani-cli-mx.1"
 hash -r
 ```
 
-If you want `ani-cli-mx -U` to work for a manual install, set `ANI_CLI_UPDATE_URL` to this project's raw script URL:
+Si quieres que `ani-cli-mx -U` funcione en una instalación manual, define
+`ANI_CLI_UPDATE_URL` con la URL del script sin procesar (raw) de este proyecto:
 
 ```sh
 export ANI_CLI_UPDATE_URL="https://raw.githubusercontent.com/Gildedboy/ani-cli-mx/main/ani-cli-mx-core"
 ```
 
-Example:
+Ejemplo:
 
 ```sh
 ANI_CLI_UPDATE_URL=https://raw.githubusercontent.com/Gildedboy/ani-cli-mx/main/ani-cli-mx-core ani-cli-mx -U
 ```
 
-`ani-cli-mx -U` is only for manual installs.
+`ani-cli-mx -U` es solo para instalaciones manuales.
 
 </details>
 
-## Uninstall
+## Desinstalación
 
 <details>
-<summary>Arch-Based Distros</summary>
+<summary>Distribuciones basadas en Arch</summary>
 
-Stable package:
+Paquete estable:
 
 ```sh
 yay -Rns ani-cli-mx
 paru -Rns ani-cli-mx
 ```
 
-Development package:
+Paquete de desarrollo:
 
 ```sh
 yay -Rns ani-cli-mx-git
@@ -389,7 +441,7 @@ paru -Rns ani-cli-mx-git
 </details>
 
 <details>
-<summary>Ubuntu-Based Distros</summary>
+<summary>Distribuciones basadas en Ubuntu</summary>
 
 ```sh
 sudo apt remove ani-cli-mx
@@ -406,43 +458,43 @@ sudo apt update
 scoop uninstall ani-cli-mx
 ```
 
-To remove the bucket registration as well:
+Para quitar también el registro del bucket:
 
 ```powershell
 scoop bucket rm ani-cli-mx
 ```
 
-If these applications were installed only for ani-cli-mx and are not used by
-anything else, they can also be removed:
+Si estas aplicaciones se instalaron solo para ani-cli-mx y nada más las usa,
+también puedes eliminarlas:
 
 ```powershell
 scoop uninstall mpv fzf curl grep sed
 ```
 
-Remove optional download tools or VLC only if you installed them specifically
-for ani-cli-mx:
+Elimina las herramientas opcionales de descarga o VLC solo si las instalaste
+específicamente para ani-cli-mx:
 
 ```powershell
 scoop uninstall aria2 ffmpeg yt-dlp vlc
 ```
 
-The `extras` bucket may also be removed when no other installed application
-uses it:
+También puedes quitar el bucket `extras` si ninguna otra aplicación instalada lo
+usa:
 
 ```powershell
 scoop bucket rm extras
 ```
 
-If Scoop itself was installed exclusively for ani-cli-mx, Scoop's complete
-uninstaller removes Scoop and every application it manages:
+Si instalaste Scoop exclusivamente para ani-cli-mx, su desinstalador completo
+elimina Scoop y todas las aplicaciones que gestiona:
 
 ```powershell
 scoop uninstall scoop
 ```
 
-History is stored under `%LOCALAPPDATA%\ani-cli-mx`. Scoop does not remove that
-user data automatically. Remove it only if the watch history is no longer
-needed:
+El historial se guarda en `%LOCALAPPDATA%\ani-cli-mx`. Scoop no elimina esos datos de
+usuario automáticamente. Bórralos solo si ya no necesitas el historial de
+reproducción:
 
 ```powershell
 Remove-Item -Recurse -Force "$env:LOCALAPPDATA\ani-cli-mx"
@@ -451,9 +503,25 @@ Remove-Item -Recurse -Force "$env:LOCALAPPDATA\ani-cli-mx"
 </details>
 
 <details>
-<summary>Manual Install</summary>
+<summary>macOS</summary>
 
-System-wide:
+```sh
+brew uninstall ani-cli-mx
+brew untap gildedboy/ani-cli-mx
+```
+
+Limpieza opcional del historial:
+
+```sh
+rm -rf "${XDG_STATE_HOME:-$HOME/.local/state}/ani-cli-mx"
+```
+
+</details>
+
+<details>
+<summary>Instalación manual</summary>
+
+Para todo el sistema:
 
 ```sh
 sudo rm -f /usr/local/bin/ani-cli-mx
@@ -462,7 +530,7 @@ sudo rm -f /usr/local/share/man/man1/ani-cli-mx.1
 hash -r
 ```
 
-User-local:
+Solo para tu usuario:
 
 ```sh
 rm -f "$HOME/.local/bin/ani-cli-mx"
@@ -471,13 +539,13 @@ rm -f "$HOME/.local/share/man/man1/ani-cli-mx.1"
 hash -r
 ```
 
-Optional history cleanup:
+Limpieza opcional del historial:
 
 ```sh
 rm -rf "${XDG_STATE_HOME:-$HOME/.local/state}/ani-cli-mx"
 ```
 
-Check whether another `ani-cli-mx` command is still earlier in your `PATH`:
+Comprueba si queda otro comando `ani-cli-mx` antes en tu `PATH`:
 
 ```sh
 command -v -a ani-cli-mx
@@ -485,76 +553,78 @@ command -v -a ani-cli-mx
 
 </details>
 
-## Dependencies
+## Dependencias
 
-Required:
+Obligatorias:
 
 - `curl`
 - `sed`
 - `grep`
 - `fzf`
-- a supported player, usually `mpv`
+- un reproductor compatible, normalmente `mpv`
 
-Platform notes:
+Notas por plataforma:
 
-- on Windows, Git for Windows supplies Bash and the required POSIX utilities
-- on Windows, the default history directory is `%LOCALAPPDATA%\ani-cli-mx`
-- `iina` is supported as a macOS player path
-- `vlc` is supported with `--vlc`
-### Optional Dependencies
+- en Windows, Git for Windows aporta Bash y las utilidades POSIX necesarias
+- en Windows, el directorio de historial por defecto es `%LOCALAPPDATA%\ani-cli-mx`
+- en macOS, la instalación con Homebrew aporta las versiones GNU de `sed`, `grep`, `timeout` y `mktemp`
+- `iina` se admite como reproductor en macOS
+- `vlc` se admite con `--vlc`
 
-- `curl-impersonate` (`curl_chrome116` or a compatible wrapper) for AniDB search and playback; AniDB currently rejects regular `curl` through Cloudflare
-- `aria2c` for direct-file download support
-- `yt-dlp` for additional extractor coverage and download handling
-- `ffmpeg` as the m3u8 download fallback
-- `patch` for self-update via `-U`
-- `ani-skip` for intro skipping
+### Dependencias opcionales
+
+- `curl-impersonate` (`curl_chrome116` o un wrapper compatible) para buscar y reproducir desde AniDB; actualmente AniDB rechaza el `curl` normal mediante Cloudflare
+- `aria2c` para descargar archivos directos
+- `yt-dlp` para cubrir más extractores y gestionar descargas
+- `ffmpeg` como respaldo para descargar m3u8
+- `patch` para la autoactualización con `-U`
+- `ani-skip` para saltar las intros
 
 ### Ani-Skip
 
-`ani-skip` is optional and currently only useful with `mpv`.
+`ani-skip` es opcional y por ahora solo resulta útil con `mpv`.
 
-Project: <https://github.com/synacktraa/ani-skip>
+Proyecto: <https://github.com/synacktraa/ani-skip>
 
-If skip detection misses a title, try `--skip-title <title>`.
+Si no se detecta el salto de intro de un título, prueba con `--skip-title <título>`.
 
-## Usage
+## Uso
 
-If you installed from the current AUR development package, replace `ani-cli-mx` in the examples below with `ani-cli-mx-git`.
+Si instalaste el paquete de desarrollo actual de AUR, reemplaza `ani-cli-mx` por `ani-cli-mx-git` en los ejemplos siguientes.
 
-Search interactively:
+Buscar de forma interactiva:
 
 ```sh
 ani-cli-mx
 ```
 
-Play a specific show:
+Reproducir una serie concreta:
 
 ```sh
 ani-cli-mx -t anime "blue lock"
 ```
 
-Play a range:
+Reproducir un rango:
 
 ```sh
 ani-cli-mx -t anime -e 5-6 "blue lock"
 ```
 
-Play dubbed if available:
+Reproducir doblado si está disponible:
 
 ```sh
 ani-cli-mx -t anime --dub "one piece"
 ```
 
-Use the maintained English source directly (requires `curl-impersonate`):
+Usar directamente la fuente en inglés mantenida (requiere `curl-impersonate`):
 
 ```sh
 ani-cli-mx -t anime --source anidb "one piece"
 ```
 
-`ANI_CLI_ANIDB_CURL` can point to a compatible curl-impersonate executable when its installed name is not one of the detected wrappers.
+`ANI_CLI_ANIDB_CURL` puede apuntar a un ejecutable compatible de curl-impersonate cuando su nombre de instalación no coincide con ninguno de los wrappers detectados.
 
-Use AnimeX directly (regular `curl` is sufficient):
+Usar AnimeX directamente (basta con el `curl` normal):
 
 ```sh
 ani-cli-mx -t anime --source animex "baki"
@@ -570,17 +640,17 @@ Yuki/MegaPlay empaqueta segmentos MPEG-TS detrás de una cabecera PNG que mpv no
 reconoce. Para ese espejo, Python 3 inicia un servidor temporal en `127.0.0.1`
 que quita la cabecera y entrega el video a mpv. Se cierra al salir de ani-cli-mx.
 
-Automatic searches group the selector into contiguous `[ESPAÑOL]` results followed by `[ENGLISH]` results from AniDB and AnimeX.
+Las búsquedas automáticas agrupan el selector en resultados `[ESPAÑOL]` contiguos, seguidos de los resultados `[ENGLISH]` de AniDB y AnimeX.
 
-By default, ani-cli-mx keeps using the chosen Spanish source for the rest of the session, falling back to the normal source search if it stops producing valid links:
+Por defecto, ani-cli-mx sigue usando la fuente en español elegida durante el resto de la sesión y vuelve a la búsqueda normal de fuentes si deja de producir enlaces válidos:
 
 ```sh
 ani-cli-mx -t anime "one piece"
 ```
 
-Fast mode starts playback from the first Spanish source that produces a valid playable link, instead of waiting for every source to finish checking.
+El modo rápido empieza a reproducir desde la primera fuente en español que produzca un enlace válido y reproducible, en lugar de esperar a que terminen de comprobarse todas las fuentes.
 
-When an anime already exists in history, the episode selector marks the last watched episode with `*` and shows the legend in the prompt:
+Cuando un anime ya está en el historial, el selector de episodios marca con `*` el último episodio visto y muestra la leyenda en el prompt:
 
 ```text
 Selecciona episodio (* ultimo visto):
@@ -590,111 +660,115 @@ Selecciona episodio (* ultimo visto):
 4
 ```
 
-Use the previous classic source search behavior:
+Usar el comportamiento clásico anterior de búsqueda de fuentes:
 
 ```sh
 ani-cli-mx -t anime --classic "one piece"
 ```
 
-Start in continuous playback mode:
+Iniciar en modo de reproducción continua:
 
 ```sh
 ani-cli-mx -t anime --continuous "one piece"
 ```
 
-Detached interactive mpv playback reuses one player process and window for Next, Previous, Repeat, and episode selection. Each selected episode replaces the media in that window, so fullscreen, maximized state, window geometry, and volume remain unchanged naturally. Leaving the ani-cli-mx playback controls closes this managed mpv window. `--no-detach`, `--exit-after-play`, episode ranges, and `--skip` retain the separate-process behavior required by those modes.
+La reproducción interactiva con mpv separado (detached) reutiliza un único proceso y ventana del reproductor para Siguiente, Anterior, Repetir y la selección de episodios. Cada episodio elegido reemplaza el contenido de esa ventana, así que la pantalla completa, el estado maximizado, la geometría de la ventana y el volumen se mantienen sin cambios. Al salir de los controles de reproducción de ani-cli-mx se cierra esta ventana de mpv gestionada. `--no-detach`, `--exit-after-play`, los rangos de episodios y `--skip` mantienen el comportamiento de procesos separados que esos modos requieren.
 
-Managed mpv playback keeps contextual controls. Episodic content offers Next Episode, Previous Episode, Repeat, episode selection, and continuous mode; movies omit episodic and continuous controls and offer Repeat Movie. Search Another Content returns to the media-type submenu. Download Current Episode appears only when the resolved playback provider is JKAnime or AnimeX, the providers verified to support the current downloader. When continuous mode loads another episode, the menu header updates without provider output being written over the selector. The redundant close-previous action is hidden while one persistent mpv window is active; fallback separate-player flows retain it. For episodic content, the mpv window also provides direct controls: `Shift+N` loads the next episode, `Shift+P` loads the previous episode, `Shift+R` replays, and `Shift+A` toggles continuous mode.
+La reproducción con mpv gestionado mantiene controles contextuales. El contenido por episodios ofrece Siguiente episodio, Episodio anterior, Repetir, selección de episodio y modo continuo; las películas omiten los controles de episodios y de modo continuo y ofrecen Repetir película. Buscar otro contenido vuelve al submenú de tipo de contenido. Descargar episodio actual aparece solo cuando el proveedor de reproducción resuelto es JKAnime o AnimeX, los proveedores verificados con el descargador actual. Cuando el modo continuo carga otro episodio, el encabezado del menú se actualiza sin que la salida del proveedor se escriba encima del selector. La acción redundante de cerrar el reproductor anterior se oculta mientras haya una ventana persistente de mpv activa; los flujos de respaldo con reproductores separados la conservan. Para contenido por episodios, la ventana de mpv también ofrece controles directos: `Shift+N` carga el siguiente episodio, `Shift+P` carga el anterior, `Shift+R` repite y `Shift+A` activa o desactiva el modo continuo.
 
-Running `ani-cli-mx` without a title opens a home menu with Buscar, Continue Watching, and Exit. Buscar first asks for Anime, Películas, Series, or Doramas, then opens the matching search input. Anime results remain provider-separated; movies and series are labeled PelisPlusHD, while doramas identify Doramasia or PelisPlusHD. Search results and episode menus include Search Again, Back, Main Menu, and Exit actions.
+Ejecutar `ani-cli-mx` sin un título abre un menú principal con Buscar, Continuar viendo y Salir. Buscar pregunta primero por Anime, Películas, Series o Doramas y luego abre el campo de búsqueda correspondiente. Los resultados de anime siguen separados por proveedor; las películas y series se etiquetan como PelisPlusHD, mientras que los doramas indican Doramasia o PelisPlusHD. Los resultados de búsqueda y los menús de episodios incluyen las acciones Buscar de nuevo, Volver a resultados, Volver al inicio y Salir.
 
-Continue Watching is provider-specific and ordered by most recently watched. It restores the media type from the stored provider-prefixed ID, including PelisPlusHD movies, series, and doramas, plus Doramasia doramas. Selecting episodic content opens its episode list and marks the last watched episode with `*`; movies go directly to playback. In fzf, `Esc` returns one menu level and `Ctrl-C` exits the complete application. Direct title queries bypass the home menu only when `-t/--type` is present.
+Continuar viendo depende del proveedor y se ordena por lo visto más recientemente. Recupera el tipo de contenido a partir del ID guardado con prefijo de proveedor, incluidas las películas, series y doramas de PelisPlusHD y los doramas de Doramasia. Al elegir contenido por episodios se abre su lista de episodios y se marca con `*` el último visto; las películas pasan directamente a la reproducción. En fzf, `Esc` regresa un nivel de menú y `Ctrl-C` cierra toda la aplicación. Las búsquedas directas por título se saltan el menú principal solo cuando se indica `-t/--type`.
 
-The terminal selectors use a bordered, compact fzf layout. Set `ANI_CLI_EXTERNAL_MENU=1` or use `--rofi` to keep using rofi instead.
+Los selectores de la terminal usan un diseño de fzf compacto y con bordes. Define `ANI_CLI_EXTERNAL_MENU=1` o usa `--rofi` para seguir usando rofi.
 
-Restart the tracked player instead of reusing its window when opening another episode from the playback menu:
+Reiniciar el reproductor en lugar de reutilizar su ventana al abrir otro episodio desde el menú de reproducción:
 
 ```sh
 ani-cli-mx -t anime --close-previous "one piece"
 ```
 
-You can also toggle this behavior from the playback menu with `activar_cerrar_reproductor_anterior` or `desactivar_cerrar_reproductor_anterior`.
+También puedes cambiar este comportamiento desde el menú de reproducción con `activar_cerrar_reproductor_anterior` o `desactivar_cerrar_reproductor_anterior`.
 
-Download episodes:
+Descargar episodios:
 
 ```sh
 ani-cli-mx -t anime -d -e 1-3 "cyberpunk edgerunners"
 ```
 
-The playback menu includes `descargar_episodio_actual` only for playback
-resolved through JKAnime or AnimeX. Missing download tools are installed with
-the available system package manager. Downloads go to the user's
-Downloads/Descargas folder by default.
+El menú de reproducción incluye `descargar_episodio_actual` solo cuando la
+reproducción se resolvió mediante JKAnime o AnimeX. Las herramientas de descarga que
+falten se instalan con el gestor de paquetes disponible en el sistema. Por defecto,
+las descargas se guardan en la carpeta Downloads/Descargas del usuario.
 
-More options are available in:
+Hay más opciones disponibles en:
 
 - `ani-cli-mx --help`
 
-## FAQ
+## Preguntas frecuentes
 
-Is there an official AUR package right now?
+¿Hay un paquete oficial en AUR?
 
-- Yes. Stable releases use `ani-cli-mx`; development builds use `ani-cli-mx-git`.
+- Sí. Las versiones estables usan `ani-cli-mx`; las de desarrollo usan `ani-cli-mx-git`.
 
-Are Ubuntu-based distros supported right now?
+¿Se admiten las distribuciones basadas en Ubuntu?
 
-- Yes. Add the PPA above, then install with `sudo apt install ani-cli-mx`.
+- Sí. Agrega el PPA indicado arriba e instala con `sudo apt install ani-cli-mx`.
 
-Is Windows supported right now?
+¿Se admite Windows?
 
-- Yes. Install the official Scoop package. Git for Windows supplies Bash, but
-  playback and every dependency run directly on Windows.
+- Sí. Instala el paquete oficial de Scoop. Git for Windows aporta Bash, pero la
+  reproducción y todas las dependencias se ejecutan directamente en Windows.
 
-Why `ani-cli-mx-git` instead of `ani-cli-mx` for Arch packaging?
+¿Se admite macOS?
 
-- `ani-cli-mx-git` follows the development branch. Stable releases use `ani-cli-mx`.
+- Sí. Instálalo con Homebrew usando el tap del proyecto (ver [Instalación](#instalación)).
 
-Can I choose a different player?
+¿Por qué `ani-cli-mx-git` en lugar de `ani-cli-mx` en Arch?
 
-- Yes. Use `--vlc` or set `ANI_CLI_PLAYER`.
+- `ani-cli-mx-git` sigue la rama de desarrollo. Las versiones estables usan `ani-cli-mx`.
 
-Can I change the download directory?
+¿Puedo elegir otro reproductor?
 
-- Yes. Set `ANI_CLI_DOWNLOAD_DIR`.
+- Sí. Usa `--vlc` o define `ANI_CLI_PLAYER`.
 
-Can I change subtitle language or turn subtitles off?
+¿Puedo cambiar el directorio de descargas?
 
-- Most Spanish sources—including PelisPlusHD entries labeled `SUB`—bake subtitles into the video. When AnimeX supplies external caption tracks, ani-cli-mx loads all of them into mpv automatically; mpv's normal subtitle controls can then switch, show, or hide them. A provider can occasionally mislabel an individual upload; Backrooms (2026) was observed without visible subtitles despite its `SUB` label.
+- Sí. Define `ANI_CLI_DOWNLOAD_DIR`.
 
-Can I change dub language?
+¿Puedo cambiar el idioma de los subtítulos o desactivarlos?
 
-- No. The project only switches between subbed and dubbed availability.
+- La mayoría de las fuentes en español, incluidas las entradas de PelisPlusHD etiquetadas como `SUB`, llevan los subtítulos incrustados en el video. Cuando AnimeX ofrece pistas de subtítulos externas, ani-cli-mx las carga todas en mpv automáticamente; luego puedes usar los controles de subtítulos normales de mpv para cambiarlos, mostrarlos u ocultarlos. Ocasionalmente un proveedor puede etiquetar mal una subida concreta; se observó Backrooms (2026) sin subtítulos visibles pese a tener la etiqueta `SUB`.
 
-Can I change media source manually?
+¿Puedo cambiar el idioma del doblaje?
 
-- Yes. Fast mode is the default, so ani-cli-mx keeps using the source you choose for later episodes in the same session. Use `--classic`, `--slow`, or `--no-fast` for the previous per-episode source search. You can also influence search/info with `--source`.
+- No. El proyecto solo cambia entre la disponibilidad subtitulada y la doblada.
 
-Can I adjust resolution?
+¿Puedo cambiar la fuente manualmente?
 
-- Yes. Use `-q`, for example `ani-cli-mx -t anime -q 1080 "blue lock"`.
+- Sí. El modo rápido está activo por defecto, así que ani-cli-mx sigue usando la fuente que elijas para los siguientes episodios de la misma sesión. Usa `--classic`, `--slow` o `--no-fast` para la búsqueda de fuentes anterior, episodio por episodio. También puedes influir en la búsqueda o la información con `--source`.
 
-How can I download?
+¿Puedo ajustar la resolución?
 
-- Use `-d` or choose `descargar_episodio_actual` from the playback menu. Files
-  download into Downloads/Descargas unless `ANI_CLI_DOWNLOAD_DIR` is set.
+- Sí. Usa `-q`, por ejemplo `ani-cli-mx -t anime -q 1080 "blue lock"`.
 
-How can I bulk download?
+¿Cómo descargo?
 
-- Use `-d -e start-end`, for example `ani-cli-mx -t anime "one piece" -d -e 1-1000`.
+- Usa `-d` o elige `descargar_episodio_actual` en el menú de reproducción. Los
+  archivos se descargan en Downloads/Descargas salvo que definas `ANI_CLI_DOWNLOAD_DIR`.
 
-## Docs
+¿Cómo descargo en bloque?
+
+- Usa `-d -e inicio-fin`, por ejemplo `ani-cli-mx -t anime "one piece" -d -e 1-1000`.
+
+## Documentación
 
 - [CONTRIBUTING.md](./CONTRIBUTING.md)
 - [hacking.md](./hacking.md)
 - [disclaimer.md](./disclaimer.md)
 
-## Important
+## Importante
 
-This project accesses public-facing websites for discovery, streaming, and downloading of anime, películas, series, doramas, and other indexed media. The developer(s) of this application have no affiliation with these content providers. This application hosts zero content and is intended for educational and personal use only. Use at your own risk and follow the laws that apply in your jurisdiction.
+Este proyecto accede a sitios web públicos para descubrir, transmitir y descargar anime, películas, series, doramas y otro contenido indexado. Los desarrolladores de esta aplicación no tienen ninguna relación con estos proveedores de contenido. Esta aplicación no aloja ningún contenido y está pensada solo para uso educativo y personal. Úsala bajo tu propio riesgo y respeta las leyes aplicables en tu jurisdicción.
 
-[Read the Full Disclaimer](./disclaimer.md)
+[Lee el aviso legal completo](./disclaimer.md)
