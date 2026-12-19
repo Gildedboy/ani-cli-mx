@@ -255,6 +255,35 @@ Windows Terminal.
 </details>
 
 <details>
+<summary>macOS</summary>
+
+Comando tras instalar: `ani-cli-mx`
+
+Instala [Homebrew](https://brew.sh) si todavía no lo tienes y luego ejecuta:
+
+```sh
+brew tap gildedboy/ani-cli-mx https://github.com/Gildedboy/ani-cli-mx
+brew trust gildedboy/ani-cli-mx
+brew install ani-cli-mx
+```
+
+`brew trust` es necesario porque el tap no es oficial de Homebrew. La fórmula
+instala mpv, fzf y las versiones GNU de `sed`, `grep`, `timeout` y `mktemp` que
+usa ani-cli-mx, sin reemplazar las herramientas del sistema.
+
+ani-cli-mx usa mpv para reproducir. Si tienes IINA instalado, se usa IINA; para
+forzar mpv (necesario para el modo continuo y la ventana persistente) usa
+`ANI_CLI_PLAYER=mpv`.
+
+Herramientas opcionales de descarga:
+
+```sh
+brew install aria2 ffmpeg yt-dlp
+```
+
+</details>
+
+<details>
 <summary>Ejecutar desde el repositorio clonado</summary>
 
 Comando: `./ani-cli-mx`
@@ -336,6 +365,16 @@ scoop update ani-cli-mx
 
 En una instalación de Windows gestionada por Scoop, `ani-cli-mx -U` delega la
 actualización en Scoop.
+
+</details>
+
+<details>
+<summary>macOS</summary>
+
+```sh
+brew update
+brew upgrade ani-cli-mx
+```
 
 </details>
 
@@ -466,6 +505,22 @@ Remove-Item -Recurse -Force "$env:LOCALAPPDATA\ani-cli-mx"
 </details>
 
 <details>
+<summary>macOS</summary>
+
+```sh
+brew uninstall ani-cli-mx
+brew untap gildedboy/ani-cli-mx
+```
+
+Limpieza opcional del historial:
+
+```sh
+rm -rf "${XDG_STATE_HOME:-$HOME/.local/state}/ani-cli-mx"
+```
+
+</details>
+
+<details>
 <summary>Instalación manual</summary>
 
 Para todo el sistema:
@@ -514,6 +569,7 @@ Notas por plataforma:
 
 - en Windows, Git for Windows aporta Bash y las utilidades POSIX necesarias
 - en Windows, el directorio de historial por defecto es `%LOCALAPPDATA%\ani-cli-mx`
+- en macOS, la instalación con Homebrew aporta las versiones GNU de `sed`, `grep`, `timeout` y `mktemp`
 - `iina` se admite como reproductor en macOS
 - `vlc` se admite con `--vlc`
 
@@ -665,6 +721,10 @@ Hay más opciones disponibles en:
 
 - Sí. Instala el paquete oficial de Scoop. Git for Windows aporta Bash, pero la
   reproducción y todas las dependencias se ejecutan directamente en Windows.
+
+¿Se admite macOS?
+
+- Sí. Instálalo con Homebrew usando el tap del proyecto (ver [Instalación](#instalación)).
 
 ¿Por qué `ani-cli-mx-git` en lugar de `ani-cli-mx` en Arch?
 
